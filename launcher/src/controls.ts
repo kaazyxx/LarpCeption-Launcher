@@ -154,7 +154,7 @@ export const launchFields: LaunchFieldMeta[] = [
   {
     key: 'ultrawide',
     label: 'Ultrawide',
-    description: 'Loads the bundled VI-Ultrawide mod by outcome: renders at your monitor\'s own resolution (21:9, 32:9) with the HUD and menus fitted to it. Options in ultrawide\\uw-options.ini.',
+    description: 'For 3440×1440 (21:9) and 5120×1440 (32:9) only: the two sizes LarpCeption presents with its own output mode instead of a scaled 16:9 stage. Pair it with HUD placement = screen edges so the radar and the meters reach the corners.',
     control: 'toggle',
   },
   {
@@ -542,6 +542,7 @@ export const graphicsTabFields: string[] = [
   'hdr',
   'resolution',
   'ultrawide',
+  'hud_placement',
   'allowTearing',
   'vsync',
   'frame_rate',
@@ -609,7 +610,7 @@ export const advancedOverrideFields: string[] = ['mfgUnlocker', 'ultimateEdition
 export const friendlyDescriptions: Record<string, string> = {
   display_mode: 'Borderless fills the whole monitor with Direct Flip and instant Alt+Tab (default). Windowed uses a standard movable frame. Alt+Enter toggles anytime.',
   hdr: 'HDR10 output (BT.2020 PQ). Requires Windows HDR enabled on an HDR display; falls back cleanly to SDR otherwise (applies on next launch).',
-  resolution: 'Output display resolution. 16:10 sizes (2560×1600, 1920×1200, ...) turn on the bundled any-resolution patches (VI-Ultrawide) automatically; uw-options.ini is not used with them.',
+  resolution: 'Output display resolution. 3440×1440 and 5120×1440 are presented with LarpCeption\'s own ultrawide output mode; any other size is scaled to the monitor. HUD placement in Picture decides whether the HUD stays centred or reaches the screen edges.',
   frame_rate: 'Target frame-rate cap. Leave Auto or pick 60 for smooth pacing.',
   upscaler: 'Render at a lower internal resolution and reconstruct cleanly with DLSS, FSR, or XeSS.',
   upscaler_mode: 'Higher quality renders more native pixels; Performance gives more FPS. Native / DLAA renders at full resolution for the best image (Series X only, needs the most VRAM).',

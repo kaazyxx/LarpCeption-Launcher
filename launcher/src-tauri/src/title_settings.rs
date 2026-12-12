@@ -342,7 +342,7 @@ pub const SETTINGS: &[Setting] = &[
         key: "hud_placement",
         page: Page::Picture,
         label: "HUD placement",
-        about: "Experimental radar placement on native ultrawide output.",
+        about: "Where the radar and the meters sit on an ultrawide screen: Centered keeps the 16:9 HUD in the middle, Screen edges puts them at the corners. Only changes anything at 3440×1440 or 5120×1440.",
         target: Target::HudPlacement,
         choices: &[c("centered", 0.0), c("screen edges", 1.0)],
         when: When::Now,

@@ -2379,6 +2379,12 @@ function launchLabel(key: string, value: unknown): string {
   return String(value)
 }
 
+/**
+ * The only two output sizes the engine presents natively on an ultrawide
+ * panel (`apps/larp/src/run.rs`). Anything else is a scaled 16:9 stage.
+ */
+const NATIVE_ULTRAWIDE = /^(3440x1440|5120x1440)$/
+
 /** Reads the PC and the current values, and lists what would actually change. */
 function buildOptimizations(): Optimization[] {
   const list: Optimization[] = []
@@ -2512,12 +2518,44 @@ function buildOptimizations(): Optimization[] {
     setting('frame_generator', 'dlss', 'Frame generator: DLSS', 'DLSS frame generation is the cleanest generator on NVIDIA cards: no FSR artifacts on the HUD and particles.')
   }
 
-  if (/^(2560x1080|3440x1440|3840x1600|5120x1440)$/.test(config.launch.resolution)) {
+  // The engine has a native output path for exactly two sizes (apps/larp/src/
+  // run.rs): 3440x1440 (21:9) and 5120x1440 (32:9). It needs the size requested
+  // and, for the HUD to reach the corners instead of sitting in a 16:9 box in
+  // the middle, `hud_placement = screen edges`.
+  if (NATIVE_ULTRAWIDE.test(config.launch.resolution)) {
     launch(
       'ultrawide',
       true,
       'Ultrawide: On',
-      'LarpCeption fits the HUD and menus to 21:9 and 32:9 on its own; there is no patch folder to maintain.',
+      `${config.launch.resolution} is one of the two sizes LarpCeption presents natively: real output mode, no stretched 16:9 stage.`,
+    )
+    setting(
+      'hud_placement',
+      'screen edges',
+      'HUD placement: screen edges',
+      'On a 21:9 or 32:9 screen a centred HUD leaves empty bands either side of the radar and the meters; screen edges puts them at the corners.',
+    )
+  }
+  // An ultrawide monitor left at the default 3840x2160 only gets that size.
+  const panel = hardware?.display ? `${hardware.display.width}x${hardware.display.height}` : ''
+  if (NATIVE_ULTRAWIDE.test(panel) && !NATIVE_ULTRAWIDE.test(config.launch.resolution)) {
+    launch(
+      'resolution',
+      panel,
+      `Resolution: ${formatChoiceLabel(panel)}`,
+      `Your monitor reports ${formatChoiceLabel(panel)}, the only kind of screen LarpCeption can present natively. The default 3840x2160 would be scaled to it.`,
+    )
+    launch(
+      'ultrawide',
+      true,
+      'Ultrawide: On',
+      `Fills ${formatChoiceLabel(panel)} with its own output mode instead of a scaled 16:9 image.`,
+    )
+    setting(
+      'hud_placement',
+      'screen edges',
+      'HUD placement: screen edges',
+      'On a 21:9 or 32:9 screen a centred HUD leaves empty bands either side of the radar and the meters; screen edges puts them at the corners.',
     )
   }
 
@@ -3483,9 +3521,43 @@ async function openRuntimeFolderDialog(pkgId: string): Promise<void> {
  * Settings Mutation & Presets
  * ============================================================================ */
 
+/**
+ * The engine presents 3440x1440 and 5120x1440 with its own output mode; every
+ * other size is a scaled 16:9 stage. Turning the switch on does the two things
+ * the run actually needs — ask for a native size, and move the HUD off the
+ * centre so it is not boxed in the middle of the screen.
+ */
+function explainUltrawide(on: boolean): void {
+  if (!on) return
+  const display = hardware?.display
+  const panel = display ? `${display.width}x${display.height}` : ''
+  if (!NATIVE_ULTRAWIDE.test(config.launch.resolution)) {
+    if (NATIVE_ULTRAWIDE.test(panel)) {
+      config.launch.resolution = panel
+      setNotice(`Resolution set to ${formatChoiceLabel(panel)}: the size your monitor presents natively.`)
+    } else if (panel) {
+      setNotice(
+        `Ultrawide only helps 3440×1440 and 5120×1440. This monitor is ${formatChoiceLabel(panel)}, so the image stays scaled.`,
+        true,
+      )
+      return
+    }
+  } else if (panel && panel !== config.launch.resolution) {
+    setNotice(
+      `${formatChoiceLabel(config.launch.resolution)} is not this monitor's size (${formatChoiceLabel(panel)}): the game asks Windows for a mode the panel does not have, which usually means a black screen.`,
+      true,
+    )
+  }
+  if (settingValue('hud_placement') !== 'screen edges') {
+    pendingSettingWrites.hud_placement = 'screen edges'
+    void flushSettingWrites('Ultrawide')
+  }
+}
+
 function setLaunchOptionValue(key: keyof LaunchOptions, value: string | boolean | number | null): void {
   Object.assign(config.launch, { [key]: value })
   if (key === 'console') dropNativeOnSeriesS()
+  if (key === 'ultrawide') explainUltrawide(value === true || value === 'true')
   const field = launchFields.find(f => f.key === key)
   const label = key === 'resolution' ? 'Resolution' : field?.label ?? key
   const valStr = typeof value === 'boolean' ? (value ? 'On' : 'Off') : value == null ? 'Default' : formatChoiceLabel(String(value))
