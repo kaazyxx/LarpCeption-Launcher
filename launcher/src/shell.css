@@ -1314,6 +1314,42 @@ select:disabled {
   font-weight: 750;
 }
 
+/* Save sources: the whole title line is the pick target. */
+.save-select-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 0 0 12px;
+}
+
+.save-pick {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  cursor: pointer;
+  user-select: none;
+}
+
+.runtime-title-line.save-pick {
+  display: flex;
+  flex-wrap: wrap;
+}
+
+.save-pick input[type="checkbox"] {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+
+.runtime-files-note {
+  margin: 4px 0 0;
+  font-size: 12px;
+  color: var(--fg-muted);
+}
+
 .runtime-detail {
   font-size: 13px;
 }

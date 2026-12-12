@@ -318,6 +318,16 @@ fn import_saves(state: State<'_, Launcher>, source: PathBuf, data_dir: PathBuf) 
 }
 
 #[tauri::command]
+fn import_saves_many(
+    state: State<'_, Launcher>,
+    sources: Vec<PathBuf>,
+    data_dir: PathBuf,
+) -> Reply<String> {
+    let _settings = state.settings_io.lock().unwrap();
+    reply(pcsetup::import_saves_many(&sources, &data_dir))
+}
+
+#[tauri::command]
 fn open_link(name: String) -> Reply<()> {
     reply((|| {
         let url = COMMUNITY_LINKS
@@ -420,6 +430,7 @@ fn main() {
             pc_fix,
             find_saves,
             import_saves,
+            import_saves_many,
         ])
         .run(tauri::generate_context!())
         .expect("LARP Launcher failed to start");

@@ -12,7 +12,7 @@ export type Language =
   | 'pl'
   | 'tr'
   | 'ko'
-export type Tab = 'Play' | 'Setup' | 'Settings' | 'Runtimes' | 'Console'
+export type Tab = 'Play' | 'Setup' | 'Settings' | 'Runtimes' | 'Saves' | 'Console'
 export type ProcessKind = 'play' | 'shaders' | 'profile'
 export type SettingsTab = 'graphics' | 'upscaling' | 'keybinds' | 'game' | 'advanced'
 export type LogFilter = 'all' | 'game' | 'shaders'
@@ -253,6 +253,9 @@ export interface SetupCheck {
 export interface SaveSource {
   dataDir: string
   label: string
+  origin: string
   slots: number
+  profiles: number
+  sizeMb: number
   newest: number
 }

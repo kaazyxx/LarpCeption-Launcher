@@ -13,7 +13,7 @@ use std::{
     time::SystemTime,
 };
 
-use anyhow::{Context, Result, bail};
+use anyhow::{Context, Result, bail, ensure};
 use serde::Serialize;
 
 use crate::{config::Config, process::command};
@@ -755,26 +755,47 @@ pub struct SaveSource {
     /// The `data` folder holding `7952987A\saves`.
     pub data_dir: PathBuf,
     pub label: String,
+    /// Where it was found: `AppData`, `Documents`, `Chosen folder`…
+    pub origin: String,
     /// Story save slots (`SARC*`).
     pub slots: usize,
+    /// Profiles that hold at least one slot.
+    pub profiles: usize,
+    /// Total size of the save files, in megabytes (rounded up).
+    pub size_mb: u64,
     /// Newest save, seconds since 1970.
     pub newest: u64,
 }
 
-fn story_slots(saves: &Path) -> (usize, u64) {
+fn save_stats(saves: &Path) -> (usize, usize, u64, u64) {
     let mut slots = 0;
+    let mut profiles = 0;
     let mut newest = 0;
-    let Ok(profiles) = fs::read_dir(saves) else { return (0, 0) };
-    for profile in profiles.flatten() {
-        let Ok(titles) = fs::read_dir(profile.path()) else { continue };
+    let mut bytes = 0;
+    let Ok(entries) = fs::read_dir(saves) else {
+        return (0, 0, 0, 0)
+    };
+    for profile in entries.flatten() {
+        let mut in_profile = 0;
+        let Ok(titles) = fs::read_dir(profile.path()) else {
+            continue;
+        };
         for title in titles.flatten() {
-            let Ok(items) = fs::read_dir(title.path()) else { continue };
+            let Ok(items) = fs::read_dir(title.path()) else {
+                continue;
+            };
             for item in items.flatten() {
+                let Ok(meta) = item.metadata() else { continue };
+                if meta.is_file() {
+                    bytes += meta.len();
+                } else if meta.is_dir() {
+                    bytes += dir_size(&item.path(), 0);
+                }
                 if item.file_name().to_string_lossy().starts_with("SARC") {
                     slots += 1;
-                    let time = item
-                        .metadata()
-                        .and_then(|m| m.modified())
+                    in_profile += 1;
+                    let time = meta
+                        .modified()
                         .ok()
                         .and_then(|t| t.duration_since(SystemTime::UNIX_EPOCH).ok())
                         .map_or(0, |d| d.as_secs());
@@ -782,54 +803,211 @@ fn story_slots(saves: &Path) -> (usize, u64) {
                 }
             }
         }
+        if in_profile > 0 {
+            profiles += 1;
+        }
     }
-    (slots, newest)
+    (slots, profiles, newest, bytes)
 }
 
-/// LarpCity's data folders: `%LOCALAPPDATA%\larp\data`, the folders its
-/// launchers keep beside `larp.exe` under `%LOCALAPPDATA%` (two levels), and
-/// `extra` (a folder the user picked). LarpCeption's own `current` is left out.
+/// Bytes under `dir`, bounded so a strange tree cannot stall the scan.
+fn dir_size(dir: &Path, depth: usize) -> u64 {
+    if depth > 8 {
+        return 0;
+    }
+    let Ok(entries) = fs::read_dir(dir) else {
+        return 0;
+    };
+    entries
+        .flatten()
+        .map(|entry| match entry.metadata() {
+            Ok(meta) if meta.is_dir() => dir_size(&entry.path(), depth + 1),
+            Ok(meta) => meta.len(),
+            Err(_) => 0,
+        })
+        .sum()
+}
+
+
+fn has_saves(dir: &Path) -> bool {
+    dir.join(TITLE).join("saves").is_dir()
+}
+
+/// Folders a save scan has no business entering: they are either system trees
+/// or caches that can hold thousands of directories.
+fn skip_dir(name: &str) -> bool {
+    matches!(
+        name,
+        "windows"
+            | "winsxs"
+            | "system32"
+            | "syswow64"
+            | "node_modules"
+            | ".git"
+            | "target"
+            | "cache"
+            | "cache2"
+            | "webview"
+            | "ebwebview"
+            | "temp"
+            | "tmp"
+            | "appdata"
+            | "packages"
+            | "microsoft"
+            | "program files"
+            | "program files (x86)"
+            | "drive_c"
+            | "steamapps"
+            | "shader"
+            | "shaders"
+            | "shader-replace"
+    )
+}
+
+struct Budget {
+    left: usize,
+}
+
+/// Depth-first hunt for any folder that holds `7952987A\saves`. Stops at the
+/// first hit on a branch: a data folder does not sit inside another one.
+fn hunt_for_saves(dir: &Path, depth: usize, budget: &mut Budget, found: &mut Vec<PathBuf>) {
+    if depth == 0 || budget.left == 0 {
+        return;
+    }
+    budget.left -= 1;
+    if has_saves(dir) {
+        found.push(dir.to_owned());
+        return;
+    }
+    let Ok(entries) = fs::read_dir(dir) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        if budget.left == 0 {
+            return;
+        }
+        let Ok(kind) = entry.file_type() else { continue };
+        if !kind.is_dir() {
+            continue;
+        }
+        let name = entry.file_name().to_string_lossy().to_ascii_lowercase();
+        if skip_dir(&name) {
+            continue;
+        }
+        hunt_for_saves(&entry.path(), depth - 1, budget, found);
+    }
+}
+
+/// Every place a LarpCity / LarpCeption save survives: the AppData folders the
+/// earlier builds kept them in, the usual user folders (repacks on the Desktop
+/// or in Downloads), and whatever folder the player picked. `current` (this
+/// install) is left out, since importing into yourself is a no-op.
 pub fn find_saves(current: &Path, extra: Option<&Path>) -> Vec<SaveSource> {
-    let mut candidates: Vec<(PathBuf, String)> = Vec::new();
+    let mut roots: Vec<(PathBuf, String)> = Vec::new();
     if let Some(local) = std::env::var_os("LOCALAPPDATA").map(PathBuf::from) {
-        candidates.push((local.join("larp").join("data"), "LarpCity (AppData)".into()));
-        for entry in fs::read_dir(&local).into_iter().flatten().flatten() {
-            let name = entry.file_name().to_string_lossy().to_ascii_lowercase();
-            if !(name.contains("larp") || name.contains("americas") || name.contains("gta")) {
-                continue;
-            }
-            for sub in fs::read_dir(entry.path()).into_iter().flatten().flatten() {
-                candidates.push((sub.path().join("data"), entry.file_name().to_string_lossy().into_owned()));
-                for deeper in fs::read_dir(sub.path()).into_iter().flatten().flatten() {
-                    candidates.push((deeper.path().join("data"), entry.file_name().to_string_lossy().into_owned()));
-                }
+        roots.push((local, "LocalAppData".to_owned()));
+    }
+    if let Some(roaming) = std::env::var_os("APPDATA").map(PathBuf::from) {
+        roots.push((roaming, "AppData".to_owned()));
+    }
+    if let Some(home) = std::env::var_os("USERPROFILE").map(PathBuf::from) {
+        for folder in ["Saved Games", "Documents", "Desktop", "Downloads"] {
+            let path = home.join(folder);
+            if path.is_dir() {
+                roots.push((path, folder.to_owned()));
             }
         }
     }
     if let Some(extra) = extra {
-        let label = "Chosen folder".to_owned();
-        candidates.push((extra.to_owned(), label.clone()));
-        candidates.push((extra.join("data"), label));
-    }
-    let current = fs::canonicalize(current).unwrap_or_else(|_| current.to_owned());
-    let mut found: Vec<SaveSource> = Vec::new();
-    for (dir, label) in candidates {
-        let saves = dir.join(TITLE).join("saves");
-        if !saves.is_dir() {
-            continue;
-        }
-        let canonical = fs::canonicalize(&dir).unwrap_or_else(|_| dir.clone());
-        if canonical == current || found.iter().any(|f| fs::canonicalize(&f.data_dir).ok().as_ref() == Some(&canonical)) {
-            continue;
-        }
-        let (slots, newest) = story_slots(&saves);
-        if slots > 0 {
-            found.push(SaveSource { data_dir: dir, label, slots, newest });
+        roots.push((extra.to_owned(), "Chosen folder".to_owned()));
+        let data = extra.join("data");
+        if data.is_dir() {
+            roots.push((data, "Chosen folder".to_owned()));
         }
     }
-    found.sort_by(|a, b| b.newest.cmp(&a.newest));
-    found
+    find_saves_under(current, &roots)
 }
+
+/// The scan itself, over explicit roots. Kept separate so a test can point it
+/// at a temp folder instead of the whole disk.
+pub(crate) fn find_saves_under(current: &Path, roots: &[(PathBuf, String)]) -> Vec<SaveSource> {
+    let current = fs::canonicalize(current).unwrap_or_else(|_| current.to_owned());
+    let mut data_dirs: Vec<(PathBuf, String)> = Vec::new();
+    for (root, origin) in roots {
+        let mut found = Vec::new();
+        let mut budget = Budget { left: 20_000 };
+        hunt_for_saves(root, 4, &mut budget, &mut found);
+        for dir in found {
+            data_dirs.push((dir, origin.clone()));
+        }
+    }
+
+    let mut seen: Vec<PathBuf> = Vec::new();
+    let mut sources: Vec<SaveSource> = Vec::new();
+    for (dir, origin) in data_dirs {
+        let canonical = fs::canonicalize(&dir).unwrap_or_else(|_| dir.clone());
+        if canonical == current || seen.iter().any(|known| known == &canonical) {
+            continue;
+        }
+        let (slots, profiles, newest, bytes) = save_stats(&dir.join(TITLE).join("saves"));
+        if slots == 0 {
+            continue;
+        }
+        seen.push(canonical);
+        sources.push(SaveSource {
+            label: describe_save_dir(&dir),
+            origin,
+            data_dir: dir,
+            slots,
+            profiles,
+            size_mb: bytes.div_ceil(1_048_576),
+            newest,
+        });
+    }
+    sources.sort_by(|a, b| b.newest.cmp(&a.newest));
+    sources
+}
+
+/// "LarpCeption-v2-windows-x64 — LarpCeption" — enough to tell two copies apart.
+/// Root folders (Downloads, Desktop, Roaming…) and the generic `data` tail are
+/// dropped, and the old launcher's app-id folders are shown as LarpCity.
+fn describe_save_dir(dir: &Path) -> String {
+    let mut parts: Vec<String> = Vec::new();
+    for ancestor in dir.ancestors().take(4) {
+        let Some(name) = ancestor.file_name() else {
+            continue;
+        };
+        let name = name.to_string_lossy();
+        let lower = name.to_ascii_lowercase();
+        if matches!(
+            lower.as_str(),
+            "data"
+                | "downloads"
+                | "desktop"
+                | "documents"
+                | "saved games"
+                | "roaming"
+                | "local"
+                | "localappdata"
+                | "appdata"
+                | "users"
+        ) {
+            continue;
+        }
+        // `app.skuza.vodka` is the legacy launcher's id: it is a LarpCity build.
+        if lower.contains("skuza") || lower.contains("vodka") {
+            parts.push("LarpCity (legacy)".to_owned());
+        } else {
+            parts.push(name.into_owned());
+        }
+    }
+    if parts.is_empty() {
+        return dir.display().to_string();
+    }
+    parts.reverse();
+    parts.join(" — ")
+}
+
 
 fn copy_tree(from: &Path, to: &Path) -> Result<u64> {
     fs::create_dir_all(to)?;
@@ -845,6 +1023,39 @@ fn copy_tree(from: &Path, to: &Path) -> Result<u64> {
         }
     }
     Ok(copied)
+}
+
+/// Copies several save folders into LarpCeption's `data_dir` at once, moving
+/// the current saves to `saves-backup-<time>` first so nothing is lost.
+pub fn import_saves_many(sources: &[PathBuf], data_dir: &Path) -> Result<String> {
+    ensure!(!sources.is_empty(), "Pick at least one save folder");
+    let title = data_dir.join(TITLE);
+    fs::create_dir_all(&title).context("Creating the saves folder")?;
+    let to = title.join("saves");
+    let mut note = String::new();
+    if to.exists() {
+        let stamp = SystemTime::now()
+            .duration_since(SystemTime::UNIX_EPOCH)
+            .map_or(0, |d| d.as_secs());
+        let backup = title.join(format!("saves-backup-{stamp}"));
+        fs::rename(&to, &backup).with_context(|| format!("Backing up {}", to.display()))?;
+        note = format!(" Your previous saves were kept in {}.", backup.display());
+    }
+    let mut files = 0;
+    let mut used = 0;
+    for source in sources {
+        let from = source.join(TITLE).join("saves");
+        if !from.is_dir() {
+            continue;
+        }
+        files += copy_tree(&from, &to).with_context(|| format!("Copying {}", from.display()))?;
+        used += 1;
+    }
+    ensure!(used > 0, "None of those folders still had saves");
+    Ok(format!(
+        "Imported {files} save files from {used} folder{}.{note}",
+        if used == 1 { "" } else { "s" }
+    ))
 }
 
 /// Copies the saves of `source` (a `data` folder) into LarpCeption's `data_dir`,
@@ -930,9 +1141,10 @@ mod tests {
         let own = vodka.join(TITLE).join("saves").join("old");
         fs::create_dir_all(&own).unwrap();
 
-        let found = find_saves(&vodka, Some(&larp));
+        let found = find_saves_under(&vodka, &[(larp.clone(), "Chosen folder".to_owned())]);
         assert_eq!(found.len(), 1);
         assert_eq!(found[0].slots, 1);
+        assert_eq!(found[0].profiles, 1);
 
         let message = import_saves(&larp, &vodka).unwrap();
         assert!(message.contains("Imported 1"), "{message}");
@@ -942,8 +1154,87 @@ mod tests {
     }
 
     #[test]
-    fn shader_replace_audit_flags_and_removes_foreign_packs() {
-        assert!(!SHIPPED_SHADERS.is_empty(), "build.rs should populate SHIPPED_SHADERS");
+    fn a_scan_finds_saves_in_a_nested_build_folder() {
+        let temp = tempfile::tempdir().unwrap();
+        let build = temp
+            .path()
+            .join("LarpCeption-avx2")
+            .join("LarpCeption")
+            .join("data");
+        let slot = build
+            .join(TITLE)
+            .join("saves")
+            .join("0009000000000001")
+            .join("t")
+            .join("SARC0001~x")
+            .join("v1");
+        fs::create_dir_all(&slot).unwrap();
+        fs::write(slot.join("0"), b"save bytes").unwrap();
+        let own = temp.path().join("own").join("data");
+        fs::create_dir_all(&own).unwrap();
+
+        let found = find_saves_under(&own, &[(temp.path().to_owned(), "Chosen folder".to_owned())]);
+        assert_eq!(found.len(), 1);
+        assert_eq!(found[0].slots, 1);
+        assert_eq!(found[0].profiles, 1);
+        assert!(found[0].label.contains("LarpCeption"), "{}", found[0].label);
+        assert_eq!(found[0].origin, "Chosen folder");
+    }
+
+    #[test]
+    fn a_scan_never_returns_the_install_itself() {
+        let temp = tempfile::tempdir().unwrap();
+        let data = temp.path().join("data");
+        let slot = data
+            .join(TITLE)
+            .join("saves")
+            .join("profile")
+            .join("t")
+            .join("SARC0001~x")
+            .join("v1");
+        fs::create_dir_all(&slot).unwrap();
+        fs::write(slot.join("0"), b"x").unwrap();
+        let found = find_saves_under(&data, &[(temp.path().to_owned(), "Chosen folder".to_owned())]);
+        assert!(found.is_empty(), "{found:?}");
+    }
+
+    #[test]
+    fn importing_several_folders_merges_them_and_backs_up_once() {
+        let temp = tempfile::tempdir().unwrap();
+        let data: PathBuf = temp.path().join("target").join("data");
+        let own = data.join(TITLE).join("saves").join("mine");
+        fs::create_dir_all(&own).unwrap();
+
+        let mut sources = Vec::new();
+        for (index, profile) in ["0009000000000001", "0009000000000002"].iter().enumerate() {
+            let source = temp.path().join(format!("build{index}"));
+            let slot = source
+                .join(TITLE)
+                .join("saves")
+                .join(profile)
+                .join("t")
+                .join("SARC0001~x")
+                .join("v1");
+            fs::create_dir_all(&slot).unwrap();
+            fs::write(slot.join("0"), b"save").unwrap();
+            sources.push(source);
+        }
+
+        let message = import_saves_many(&sources, &data).unwrap();
+        assert!(message.contains("from 2 folders"), "{message}");
+        assert!(data.join(TITLE).join("saves").join("0009000000000001").is_dir());
+        assert!(data.join(TITLE).join("saves").join("0009000000000002").is_dir());
+        let backups = fs::read_dir(data.join(TITLE))
+            .unwrap()
+            .flatten()
+            .filter(|e| e.file_name().to_string_lossy().starts_with("saves-backup-"))
+            .count();
+        assert_eq!(backups, 1);
+        assert!(import_saves_many(&[], &data).is_err());
+    }
+
+    #[test]
+    fn shader_replace_audit_flags_and_removes_foreign_packs() {        assert!(!SHIPPED_SHADERS.is_empty(), "build.rs should populate SHIPPED_SHADERS");
         let temp = tempfile::tempdir().unwrap();
         let dir = temp.path().join("shader-replace");
         fs::create_dir_all(&dir).unwrap();

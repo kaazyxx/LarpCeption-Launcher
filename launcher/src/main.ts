@@ -84,6 +84,7 @@ const TABS: { id: Tab; label: string; icon: string }[] = [
   { id: 'Setup', label: 'PC Setup', icon: icons.setup },
   { id: 'Settings', label: 'Settings', icon: icons.settings },
   { id: 'Runtimes', label: 'Runtimes', icon: icons.runtimes },
+  { id: 'Saves', label: 'Saves', icon: icons.download },
   { id: 'Console', label: 'Console', icon: icons.console },
 ]
 
@@ -695,6 +696,8 @@ function getTopbarSubtitle(): string {
         ? `${verified} / ${packages.length} verified · SHA-256`
         : 'Signed runtimes & MFG-Unlocker'
     }
+    case 'Saves':
+      return 'Every LarpCeption and LarpCity save on this PC. Pick the ones to copy into this install.'
     case 'Console':
       return `${logLines.length.toLocaleString()} lines captured`
   }
@@ -3108,6 +3111,9 @@ function renderPane(): void {
       pane.innerHTML = renderRuntimes()
       drawRuntimeProgress()
       break
+    case 'Saves':
+      pane.innerHTML = renderSavesTab()
+      break
     case 'Console':
       pane.innerHTML = renderConsole()
       appendConsoleLines(logLines, true)
@@ -3605,6 +3611,10 @@ let setupBusy: string | null = null
 let setupResults: Record<string, string> = {}
 let saveSources: SaveSource[] | null = null
 let savesExtra: string | null = null
+let savesScan: SaveSource[] | null = null
+let savesScanning = false
+let savesPicked = new Set<string>()
+let savesImporting = false
 let recommendation: Recommendation | undefined
 let recBusy = false
 
@@ -3875,8 +3885,123 @@ function renderRecommendation(): string {
     </section>`
 }
 
-function renderSetup(): string {
-  const problems = setupChecks.filter(c => c.status === 'bad' || c.status === 'warn')
+async function importSaveSources(sources: string[]): Promise<void> {
+  if (!sources.length || savesImporting) return
+  if (!config.paths.dataDir) {
+    setNotice('Set the Data Directory first, that is where the saves go.', true)
+    settingsTab = 'game'
+    selectTab('Settings')
+    return
+  }
+  savesImporting = true
+  if (tab === 'Saves') renderPane()
+  try {
+    const message = await invoke<string>('import_saves_many', {
+      sources,
+      dataDir: config.paths.dataDir,
+    })
+    savesPicked = new Set()
+    setNotice(message)
+    await refreshSaves()
+    await refreshSettings()
+  } catch (error) {
+    setNotice(error, true)
+  } finally {
+    savesImporting = false
+    if (tab === 'Saves') renderPane()
+  }
+}
+
+async function refreshSaves(): Promise<void> {  if (savesScanning) return
+  savesScanning = true
+  if (tab === 'Saves') renderPane()
+  try {
+    const found = await invoke<SaveSource[]>('find_saves', {
+      dataDir: config.paths.dataDir,
+      extra: savesExtra,
+    })
+    savesScan = found
+    // Drop selections that no longer exist.
+    const alive = new Set(found.map(source => source.dataDir))
+    savesPicked = new Set([...savesPicked].filter(dir => alive.has(dir)))
+  } catch (error) {
+    savesScan = []
+    setNotice(error, true)
+  } finally {
+    savesScanning = false
+    if (tab === 'Saves') renderPane()
+  }
+}
+
+function formatSavesWhen(seconds: number): string {
+  if (!seconds) return 'unknown date'
+  return new Date(seconds * 1000).toLocaleString()
+}
+
+function renderSavesTab(): string {
+  const found = savesScan
+  const picked = savesPicked
+  const totalSlots = (found ?? []).reduce((sum, source) => sum + source.slots, 0)
+  const totalMb = (found ?? []).reduce((sum, source) => sum + source.sizeMb, 0)
+  const busy = savesImporting
+
+  const rows = (found ?? [])
+    .map(source => {
+      const checked = picked.has(source.dataDir)
+      return `
+        <article class="runtime-row">
+          <div class="runtime-info">
+            <label class="runtime-title-line save-pick">
+              <input type="checkbox" data-save-pick="${esc(source.dataDir)}"${checked ? ' checked' : ''}${busy ? ' disabled' : ''}>
+              <span class="dot ${checked ? 'ok' : 'hollow'}"></span>
+              <h2 class="runtime-title">${esc(source.label)}</h2>
+              <span class="runtime-tag">${esc(source.origin)}</span>
+            </label>
+            <p class="runtime-detail">${esc(source.dataDir)}</p>
+            <p class="runtime-files-note">${source.slots} save${source.slots === 1 ? '' : 's'} · ${source.profiles} profile${source.profiles === 1 ? '' : 's'} · ${source.sizeMb} MB · newest ${esc(formatSavesWhen(source.newest))}</p>
+          </div>
+          <div class="runtime-actions">
+            <button type="button" class="btn sm" data-action="saves-import-one" data-source="${esc(source.dataDir)}"${busy ? ' disabled' : ''}>
+              ${icons.download}<span>Import this</span>
+            </button>
+          </div>
+        </article>`
+    })
+    .join('')
+
+  const body =
+    found === null
+      ? `<div class="empty-state">${savesScanning ? 'Looking through AppData, Documents, Desktop and Downloads…' : 'Press Scan to look for saves.'}</div>`
+      : found.length === 0
+        ? `<div class="empty-state">No save folder found. Point the launcher at the folder that holds the game's <code>data\\7952987A\\saves</code> with Pick folder.</div>`
+        : rows
+
+  return `
+    <div class="runtimes-stack">
+      <section class="runtimes-header-bar">
+        <div class="runtimes-summary">
+          <div class="runtimes-summary-top">
+            <span class="card-title">Saves on this PC</span>
+            <span class="readiness-pill">
+              <span class="dot ${found && found.length ? 'ok' : 'hollow'}"></span>
+              <span>${savesScanning ? 'Scanning…' : found === null ? 'Not scanned' : `${found.length} folder${found.length === 1 ? '' : 's'} · ${totalSlots} slot${totalSlots === 1 ? '' : 's'}`}</span>
+            </span>
+          </div>
+          <div class="runtimes-dir"><span class="runtimes-dir-text">Every LarpCeption or LarpCity build on this PC: AppData, Documents, Desktop, Downloads, and the folder you pick. Importing copies the saves here; your current ones are moved to <code>saves-backup-…</code> first, never deleted.</span></div>
+        </div>
+        <div class="runtimes-top-actions">
+          <button type="button" class="btn sm" data-action="saves-scan"${savesScanning || busy ? ' disabled' : ''}>${icons.refresh}<span>Scan again</span></button>
+          <button type="button" class="btn sm" data-action="saves-pick"${busy ? ' disabled' : ''}>${icons.folder}<span>Pick folder</span></button>
+          <button type="button" class="btn primary" data-action="saves-import-selected"${!picked.size || busy ? ' disabled' : ''}>
+            ${icons.download}<span>${picked.size ? `Import ${picked.size} selected` : 'Import selected'}</span>
+          </button>
+        </div>
+      </section>
+      ${found && found.length ? `<section class="card" aria-label="Save folders"><div class="save-select-bar"><label class="save-pick"><input type="checkbox" data-save-all${picked.size === found.length ? ' checked' : ''}> <span>Select all</span></label><span class="runtime-files-note">${totalMb} MB in total</span></div>${body}</section>` : `<section class="card" aria-label="Save folders">${body}</section>`}
+    </div>`
+}
+
+function renderSetup(): string {  const problems = setupChecks.filter(c => c.status === 'bad' || c.status === 'warn')
   const fixable = setupChecks.filter(c => c.fix && c.id !== 'gpu' && c.id !== 'driver')
   const needsAdmin = fixable.some(c => c.admin)
   const list = setupChecks.length
@@ -3918,6 +4043,7 @@ function selectTab(next: Tab, focus = false): void {
     if (tab === 'Settings' || tab === 'Play') void refreshSettings()
     if (tab === 'Runtimes' && !runtimeBusy) void refreshRuntimes()
     if (tab === 'Setup') void refreshSetup()
+    if (tab === 'Saves' && savesScan === null) void refreshSaves()
   }
   if (focus) el('tab-' + next)?.focus()
 }
@@ -4102,6 +4228,28 @@ async function runAction(name: string, triggerBtn?: HTMLButtonElement): Promise<
     }
     case 'rec-apply-all':
       await applyAllRecommendations()
+      break
+    case 'saves-scan':
+      await refreshSaves()
+      break
+    case 'saves-pick': {
+      const chosen = await open({ title: 'Select a folder with LarpCeption saves', directory: true, multiple: false })
+      if (typeof chosen === 'string') {
+        savesExtra = chosen
+        await refreshSaves()
+        if (!(savesScan ?? []).some(source => source.dataDir.toLowerCase().startsWith(chosen.toLowerCase()))) {
+          setNotice('No 7952987A\\saves found in that folder.', true)
+        }
+      }
+      break
+    }
+    case 'saves-import-one': {
+      const source = triggerBtn?.dataset.source ?? ''
+      if (source) await importSaveSources([source])
+      break
+    }
+    case 'saves-import-selected':
+      await importSaveSources([...savesPicked])
       break
     case 'saves-browse': {
       const chosen = await open({ title: 'Select your LarpCity folder', directory: true, multiple: false })
@@ -4446,6 +4594,17 @@ function wireEvents(): void {
       } else {
         target.value = String(bindingsState[key])
       }
+    } else if (target.dataset.saveAll !== undefined) {
+      const found = savesScan ?? []
+      savesPicked = (target as HTMLInputElement).checked
+        ? new Set(found.map(source => source.dataDir))
+        : new Set()
+      if (tab === 'Saves') renderPane()
+    } else if (target.dataset.savePick !== undefined) {
+      const dir = target.dataset.savePick ?? ''
+      if ((target as HTMLInputElement).checked) savesPicked.add(dir)
+      else savesPicked.delete(dir)
+      if (tab === 'Saves') renderPane()
     } else if (target.dataset.swatchHex) {
       const token = target.dataset.swatchHex
       if (!isValidHex(target.value)) {
