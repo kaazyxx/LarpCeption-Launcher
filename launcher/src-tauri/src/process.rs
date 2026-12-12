@@ -294,9 +294,11 @@ const MANAGED_LARP_ENV_KEYS: &[&str] = &[
     "LARP_VSYNC",
     "LARP_ASYNC_COMPUTE",
     "LARP_WEATHER_FIX",
+    "LARP_CONTROLS",
+    "LARP_PROMPTS",
     "LARP_DS_TRIGGERS",
     "LARP_DS_HAPTICS",
-    "LARP_DS_TRIGGER_STRENGTH",
+    "LARP_DS_TRIGGER_RUMBLE",
     "LARP_DS_LIGHTBAR",
     "LARP_MIP_BIAS",
     "LARP_KEPT_MIPS_MB",
@@ -312,6 +314,37 @@ fn is_managed_larp_env(upper_name: &str) -> bool {
             .iter()
             .filter_map(|def| def.env)
             .any(|key| key.eq_ignore_ascii_case(upper_name))
+}
+
+/// The input variables a launch sets: which devices answer, which glyphs the
+/// prompts use, and what the DualSense triggers do.
+///
+/// Everything left at `auto` is omitted rather than written out, so the engine
+/// keeps deciding for itself — `LARP_DS_TRIGGERS=1` for instance would force
+/// the PS5 rumble curve on Xbox pads, which is not what "auto" means.
+fn controller_env(launch: &config::LaunchOptions) -> Vec<(&'static str, String)> {
+    let mut env = Vec::new();
+    if matches!(launch.controls.as_str(), "mnk" | "pad") {
+        env.push(("LARP_CONTROLS", launch.controls.clone()));
+    }
+    if matches!(launch.prompts.as_str(), "playstation" | "xbox" | "keys") {
+        env.push(("LARP_PROMPTS", launch.prompts.clone()));
+    }
+    if !launch.ds_triggers {
+        env.push(("LARP_DS_TRIGGERS", "0".to_owned()));
+    }
+    if !launch.ds_haptics {
+        env.push(("LARP_DS_HAPTICS", "0".to_owned()));
+    }
+    // The engine's trigger rumble is vibration on the DualSense (`0x26`);
+    // `wall` swaps it for the rigid `0x21` feedback.
+    if launch.ds_trigger_rumble == "wall" {
+        env.push(("LARP_DS_TRIGGER_RUMBLE", "wall".to_owned()));
+    }
+    if launch.ds_lightbar != "dynamic" && !launch.ds_lightbar.is_empty() {
+        env.push(("LARP_DS_LIGHTBAR", launch.ds_lightbar.clone()));
+    }
+    env
 }
 
 fn prepare_command(config: &Config, root: &Path, kind: Kind) -> Result<Command> {
@@ -499,19 +532,8 @@ fn prepare_command(config: &Config, root: &Path, kind: Kind) -> Result<Command> 
     if launch.weather_fix {
         child.env("LARP_WEATHER_FIX", "1");
     }
-    // DualSense: left unset when on, so they turn on only while a PlayStation
-    // pad is connected (`1` would force the PS5 rumble curve on Xbox pads too).
-    if !launch.ds_triggers {
-        child.env("LARP_DS_TRIGGERS", "0");
-    }
-    if !launch.ds_haptics {
-        child.env("LARP_DS_HAPTICS", "0");
-    }
-    if matches!(launch.ds_trigger_strength.as_str(), "strong" | "medium" | "weak" | "off") {
-        child.env("LARP_DS_TRIGGER_STRENGTH", &launch.ds_trigger_strength);
-    }
-    if launch.ds_lightbar != "dynamic" && !launch.ds_lightbar.is_empty() {
-        child.env("LARP_DS_LIGHTBAR", &launch.ds_lightbar);
+    for (key, value) in controller_env(launch) {
+        child.env(key, value);
     }
     if let Some(bias) = launch.mip_bias {
         child.env("LARP_MIP_BIAS", bias.to_string());
@@ -1290,7 +1312,6 @@ mod tests {
         launch.allow_tearing = false;
         launch.ds_triggers = false;
         launch.ds_haptics = false;
-        launch.ds_trigger_strength = "weak".into();
         launch.ds_lightbar = "off".into();
         launch.mip_bias = Some(-0.5);
         launch.kept_mips_mb = Some(1024);
@@ -1325,5 +1346,66 @@ mod tests {
         // (a managed key matches whatever case the variable was set in)
         assert!(is_managed_larp_env("LARP_RESOLUTION"));
         assert!(is_managed_larp_env("LARP_CACHE_DIR"));
+    }
+
+    #[test]
+    fn auto_controller_options_set_nothing() {
+        let launch = config::LaunchOptions::default();
+        let env = controller_env(&launch);
+        // Left at Auto the engine must keep choosing: `LARP_DS_TRIGGERS=1`
+        // would force the PS5 rumble curve onto Xbox pads.
+        assert!(env.is_empty(), "{env:?}");
+    }
+
+    #[test]
+    fn chosen_controller_options_are_written_out() {
+        let launch = config::LaunchOptions {
+            controls: "pad".into(),
+            prompts: "playstation".into(),
+            ds_trigger_rumble: "wall".into(),
+            ds_triggers: false,
+            ds_haptics: false,
+            ds_lightbar: "off".into(),
+            ..Default::default()
+        };
+        let env = controller_env(&launch);
+        let get = |key: &str| {
+            env.iter()
+                .find(|(name, _)| *name == key)
+                .map(|(_, value)| value.as_str())
+        };
+        assert_eq!(get("LARP_CONTROLS"), Some("pad"));
+        assert_eq!(get("LARP_PROMPTS"), Some("playstation"));
+        assert_eq!(get("LARP_DS_TRIGGER_RUMBLE"), Some("wall"));
+        assert_eq!(get("LARP_DS_TRIGGERS"), Some("0"));
+        assert_eq!(get("LARP_DS_HAPTICS"), Some("0"));
+        assert_eq!(get("LARP_DS_LIGHTBAR"), Some("off"));
+    }
+
+    #[test]
+    fn controller_keys_are_managed_so_stale_values_cannot_leak() {
+        for key in [
+            "LARP_CONTROLS",
+            "LARP_PROMPTS",
+            "LARP_DS_TRIGGERS",
+            "LARP_DS_TRIGGER_RUMBLE",
+            "LARP_DS_LIGHTBAR",
+            "LARP_DS_HAPTICS",
+        ] {
+            assert!(is_managed_larp_env(key), "{key} must be cleared before each launch");
+        }
+    }
+
+    #[test]
+    fn dynamic_light_bar_and_unknown_values_fall_back_to_the_engine() {
+        let launch = config::LaunchOptions {
+            ds_lightbar: "dynamic".into(),
+            controls: "nonsense".into(),
+            prompts: "".into(),
+            ds_trigger_rumble: "nonsense".into(),
+            ..Default::default()
+        };
+        let env = controller_env(&launch);
+        assert!(env.is_empty(), "unexpected {env:?}");
     }
 }

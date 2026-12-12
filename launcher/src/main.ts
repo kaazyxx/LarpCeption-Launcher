@@ -8,10 +8,10 @@ import {
   advancedGroup,
   advancedGroups,
   advancedOverrideFields,
+  controllerFields,
   controlsReference,
   friendlyDescriptions,
   gameTabLaunchFields,
-  dualsenseFields,
   gameTabPathKeys,
   graphicsTabFields,
   icons,
@@ -1970,6 +1970,17 @@ function renderAppearanceSection(): string {
     </div>`
 }
 
+/** What Windows last reported on the Raw Input list, in plain words. */
+function padSummary(): string {
+  const pads = hardware?.pads ?? []
+  if (!pads.length) {
+    return 'None detected. Plug a DualSense or DualShock 4 in over USB, or pair it in Windows Bluetooth settings; the engine picks it up as soon as it appears, even mid-game.'
+  }
+  return pads
+    .map(pad => `${pad.name} on ${pad.connection === 'bluetooth' ? 'Bluetooth' : 'USB'}`)
+    .join(' · ')
+}
+
 function renderKeybindsTab(): string {
   if (bindingsLoading && !bindingsState) {
     return `<div class="empty-state">Loading controls.ini…</div>`
@@ -2154,6 +2165,28 @@ function renderKeybindsTab(): string {
         ${toggleRow('wheelInvert', 'Invert Weapon Wheel Scroll', 'Reverses which way the scroll wheel cycles the wheel.', b.wheelInvert)}
         ${toggleRow('lmbMelee', 'Left Click Punches Unarmed', 'On foot and unarmed, the left mouse button also throws a punch. Never with a weapon out.', b.lmbMelee)}
       </div>
+    </div>
+
+    <div class="adv-section">
+      <h3 class="adv-section-title">Controllers — Keyboard, Mouse, PS5 &amp; PS4</h3>
+      <p class="adv-section-hint">Both layers run at once in Auto: the keyboard/mouse bindings above and the controller's own scheme. The engine reads PlayStation pads straight from HID, so no Steam Input or DS4Windows remapper is needed.</p>
+      <div class="flat-rows">
+        <div class="setting-row">
+          <div class="setting-info">
+            <div class="setting-label-row">
+              <span class="setting-label">Connected Controller</span>
+            </div>
+            <p class="setting-desc">${esc(padSummary())}</p>
+          </div>
+          <div class="setting-control-cell">
+            <button type="button" class="btn sm ghost" data-action="refresh-pads" title="Scan for controllers again">
+              ${icons.refresh}<span>Rescan</span>
+            </button>
+          </div>
+        </div>
+        ${controllerFields.map(renderFieldByKey).join('')}
+      </div>
+      <p class="adv-section-hint">DualSense: adaptive L2/R2 triggers, haptic feedback over USB, light bar, PS5 rumble curve. DualShock 4: rumble and light bar only — it has no adaptive trigger motors, so the trigger rows above do nothing on it. Everything here applies on the next launch.</p>
     </div>
 
     <div class="adv-section">
@@ -4233,6 +4266,17 @@ async function runAction(name: string, triggerBtn?: HTMLButtonElement): Promise<
       capturingBind = null
       await refreshBindings(true)
       break
+    case 'refresh-pads': {
+      hardware = await invoke<Hardware>('hardware_info')
+      drawSettingsTabContent()
+      const pads = hardware?.pads ?? []
+      setNotice(
+        pads.length
+          ? `Controller scan: ${pads.map(pad => `${pad.name} (${pad.connection === 'bluetooth' ? 'Bluetooth' : 'USB'})`).join(', ')}.`
+          : 'Controller scan: no PlayStation controller found.',
+      )
+      break
+    }
     case 'reset-tab':
       await resetActiveSettingsTab()
       break

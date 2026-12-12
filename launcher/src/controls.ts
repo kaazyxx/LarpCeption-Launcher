@@ -115,19 +115,17 @@ export const launchFields: LaunchFieldMeta[] = [
   {
     key: 'dsTriggers',
     label: 'DualSense Adaptive Triggers',
-    description: 'Sends the game\'s own PS5 trigger effects to L2/R2 (gun resistance, the throttle notch in cars), with the PS5 rumble curve and the light bar. USB and Bluetooth; turns on by itself when a DualSense is connected.',
+    description: 'Forwards the game\'s own PS5 trigger effects to L2/R2 (gun resistance, the throttle notch in cars), with the PS5 rumble curve and the light bar. On by itself as soon as a DualSense connects. DualSense only: the DualShock 4 has no adaptive trigger motors.',
     control: 'toggle',
   },
   {
-    key: 'dsTriggerStrength',
-    label: 'Trigger Strength',
-    description: 'How stiff the adaptive triggers feel.',
+    key: 'dsTriggerRumble',
+    label: 'Trigger Feedback',
+    description: 'How the game\'s trigger rumble reaches a DualSense. Vibration is the PS5 behaviour; Rigid Wall swaps the vibration for a hard stop, which some players prefer with weapons.',
     control: 'select',
     choices: [
-      ['strong', 'Strong (PS5)'],
-      ['medium', 'Medium'],
-      ['weak', 'Weak'],
-      ['off', 'Off'],
+      ['vibration', 'Vibration (PS5)'],
+      ['wall', 'Rigid Wall'],
     ],
   },
   {
@@ -148,8 +146,31 @@ export const launchFields: LaunchFieldMeta[] = [
   {
     key: 'dsHaptics',
     label: 'DualSense Haptics (USB)',
-    description: 'Plays the game\'s PS5 haptic effects on the controller\'s actuators. USB cable only; the controller speaker stays silent.',
+    description: 'Plays the game\'s PS5 haptic effects on the controller\'s actuators. DualSense over a USB cable only; the controller speaker stays silent. Disabled on the DualShock 4.',
     control: 'toggle',
+  },
+  {
+    key: 'controls',
+    label: 'Input Mode',
+    description: 'Which devices the engine answers. Auto leaves keyboard, mouse and any controller live at once. Keyboard & Mouse turns on raw mouse look and the controls.ini layout and forces key-cap prompts. Gamepad switches the whole keyboard/mouse layer off, bindings included.',
+    control: 'segmented',
+    choices: [
+      ['auto', 'Auto'],
+      ['mnk', 'Keyboard & Mouse'],
+      ['pad', 'Gamepad'],
+    ],
+  },
+  {
+    key: 'prompts',
+    label: 'Button Prompts',
+    description: 'The glyphs on screen. Auto follows what is connected: PlayStation symbols on a DualSense or DualShock 4, Xbox letters on an XInput pad, keyboard keys with no pad at all.',
+    control: 'select',
+    choices: [
+      ['auto', 'Auto'],
+      ['playstation', 'PlayStation'],
+      ['xbox', 'Xbox'],
+      ['keys', 'Keyboard'],
+    ],
   },
   {
     key: 'ultrawide',
@@ -552,8 +573,15 @@ export const graphicsTabFields: string[] = [
   'hidePipelineBanner',
 ]
 
-/** DualSense options shown on the Controls page. */
-export const dualsenseFields: string[] = ['dsTriggers', 'dsTriggerStrength', 'dsLightbar', 'dsHaptics']
+/** Input and PlayStation controller options shown on the Controls page. */
+export const controllerFields: string[] = [
+  'controls',
+  'prompts',
+  'dsTriggers',
+  'dsTriggerRumble',
+  'dsLightbar',
+  'dsHaptics',
+]
 
 /** Post-processing & screen effect toggles shown under Graphics. */
 export const postfxFields: string[] = [

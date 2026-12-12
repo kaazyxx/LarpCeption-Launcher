@@ -160,8 +160,10 @@ pub struct LaunchOptions {
     pub vsync: bool,
     pub async_compute: bool,
     pub weather_fix: bool,
+    pub controls: String,
+    pub prompts: String,
     pub ds_triggers: bool,
-    pub ds_trigger_strength: String,
+    pub ds_trigger_rumble: String,
     pub ds_lightbar: String,
     pub ds_haptics: bool,
     pub dstorage_cache_gb: Option<u64>,
@@ -197,8 +199,10 @@ impl Default for LaunchOptions {
             vsync: false,
             async_compute: true,
             weather_fix: false,
+            controls: "auto".into(),
+            prompts: "auto".into(),
             ds_triggers: true,
-            ds_trigger_strength: "strong".into(),
+            ds_trigger_rumble: "vibration".into(),
             ds_lightbar: "dynamic".into(),
             ds_haptics: true,
             dstorage_cache_gb: None,
@@ -717,8 +721,6 @@ mod tests {
     }
 
     #[test]
-    
-    #[test]
     fn config_round_trips_paths_launch_and_palette() {
         let dir = tempfile::tempdir().unwrap();
         let mut config = Config::initial(dir.path());
@@ -740,5 +742,31 @@ mod tests {
             Config::load(dir.path()).unwrap().theme.colors["accent"],
             "#333333"
         );
+    }
+
+    #[test]
+    fn controller_options_default_to_auto_and_ps5_behaviour() {
+        let launch = LaunchOptions::default();
+        assert_eq!(launch.controls, "auto");
+        assert_eq!(launch.prompts, "auto");
+        assert_eq!(launch.ds_trigger_rumble, "vibration");
+        assert!(launch.ds_triggers);
+    }
+
+    #[test]
+    fn legacy_config_without_controller_keys_loads_with_defaults() {
+        let dir = tempfile::tempdir().unwrap();
+        fs::write(
+            dir.path().join("launcher-config.json"),
+            r#"{"launch": {"console": "series-x", "dsTriggers": false}}"#,
+        )
+        .unwrap();
+        let loaded = Config::load(dir.path()).unwrap();
+        assert_eq!(loaded.launch.console, "series-x");
+        assert!(!loaded.launch.ds_triggers);
+        // Written by an older launcher: the new keys fall back, not to empty.
+        assert_eq!(loaded.launch.controls, "auto");
+        assert_eq!(loaded.launch.prompts, "auto");
+        assert_eq!(loaded.launch.ds_trigger_rumble, "vibration");
     }
 }

@@ -52,8 +52,10 @@ export interface LaunchOptions {
   vsync: boolean
   asyncCompute: boolean
   weatherFix: boolean
+  controls: string
+  prompts: string
   dsTriggers: boolean
-  dsTriggerStrength: string
+  dsTriggerRumble: string
   dsLightbar: string
   dsHaptics: boolean
   dstorageCacheGb: number | null
@@ -143,6 +145,14 @@ export interface Hardware {
   logicalCores: number
   os: string
   display: { width: number; height: number; refresh: number } | null
+  pads: Pad[]
+}
+
+/** A PlayStation controller Windows lists, and the bus it is on. */
+export interface Pad {
+  kind: 'dualsense' | 'dualsense-edge' | 'dualshock4'
+  name: string
+  connection: 'usb' | 'bluetooth'
 }
 
 export interface HardwareProfile {
