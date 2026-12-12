@@ -2709,6 +2709,14 @@ dd {
   flex-shrink: 0;
 }
 
+/* A launcher update and a LarpCeption update can be offered at once: separate
+   them so the two "Install" buttons never read as one block. */
+.update-banner-head + .update-banner-head,
+.update-banner-track + .update-banner-head {
+  padding-top: 10px;
+  border-top: 1px solid color-mix(in srgb, var(--accent) 24%, var(--border));
+}
+
 .update-banner-track {
   height: 5px;
   width: 100%;

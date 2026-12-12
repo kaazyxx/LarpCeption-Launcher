@@ -110,6 +110,19 @@ export interface UpdateInfo {
   installedVersion: string | null
 }
 
+export interface LauncherUpdate {
+  currentVersion: string
+  latestVersion: string
+  updateAvailable: boolean
+  releaseName: string
+  releaseUrl: string
+  notes: string
+  assetUrl: string | null
+  assetSize: number | null
+  assetSha256: string | null
+  problem: string | null
+}
+
 export interface CpuInfo {
   brand: string
   avx512: boolean

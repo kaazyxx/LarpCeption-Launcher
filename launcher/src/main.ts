@@ -52,6 +52,7 @@ import type {
   Config,
   Definition,
   Hardware,
+  LauncherUpdate,
   Language,
   LaunchOptions,
   LiveTelemetry,
@@ -138,6 +139,11 @@ let updateChecking = false
 let updateInstalling = false
 let updateProgress: UpdateProgress | undefined
 let updateDismissed = false
+// The launcher's own release, checked beside LarpCeption's in the same pass.
+let launcherUpdate: LauncherUpdate | undefined
+let launcherInstalling = false
+let launcherDismissed = false
+let launcherProgress: UpdateProgress | undefined
 // A release is only announced on its own when LarpCeption still has to be
 // installed. Once it runs, the install prompt appears only after the user
 // explicitly asks for a check.
@@ -4290,6 +4296,13 @@ async function runAction(name: string, triggerBtn?: HTMLButtonElement): Promise<
     case 'install-update':
       await installUpdate()
       break
+    case 'install-launcher-update':
+      await installLauncherUpdate()
+      break
+    case 'dismiss-launcher-update':
+      launcherDismissed = true
+      drawUpdateUi()
+      break
     case 'dismiss-update':
       updateDismissed = true
       updateManual = false
@@ -4305,107 +4318,211 @@ async function runAction(name: string, triggerBtn?: HTMLButtonElement): Promise<
 function drawUpdateUi(): void {
   const version = boot?.appVersion || '0.2.0'
   const railBtn = el<HTMLButtonElement>('rail-update-btn')
+  const launcherAdvance = Boolean(launcherUpdate?.updateAvailable) && !launcherDismissed
   if (railBtn) {
-    railBtn.disabled = updateChecking || updateInstalling
-    railBtn.classList.toggle('has-update', Boolean(updateInfo?.updateAvailable) && (!ready || updateManual))
-    if (updateInstalling) {
+    railBtn.disabled = updateChecking || updateInstalling || launcherInstalling
+    railBtn.classList.toggle('has-update', launcherAdvance || (Boolean(updateInfo?.updateAvailable) && (!ready || updateManual)))
+    if (updateInstalling || launcherInstalling) {
       railBtn.innerHTML = `<span class="dot live"></span><span class="rail-update-label">Installing…</span>`
     } else if (updateChecking) {
       railBtn.innerHTML = `<span class="rail-update-ver">v${esc(version)}</span><span class="rail-update-label">Checking…</span>`
+    } else if (launcherAdvance) {
+      railBtn.innerHTML = `<span class="dot live"></span><span class="rail-update-label">Launcher v${esc(launcherUpdate!.latestVersion)}</span>`
+      railBtn.title = `LarpCeption Launcher v${launcherUpdate!.latestVersion} is available (you have v${esc(version)}) — click to check, then install`
     } else if (updateInfo?.updateAvailable && (!ready || updateManual)) {
       railBtn.innerHTML = `<span class="dot live"></span><span class="rail-update-label">Install LarpCeption v${esc(updateInfo.latestVersion)}</span>`
       railBtn.title = `LarpCeption v${updateInfo.latestVersion} (${updateInfo.buildLabel}) is available — click to install`
     } else {
-      railBtn.innerHTML = `<span class="rail-update-ver">v${esc(version)}</span><span class="rail-update-label">Check LarpCeption</span>`
-      railBtn.title = `Launcher v${version} — check for a LarpCeption release (GitHub)`
+      railBtn.innerHTML = `<span class="rail-update-ver">v${esc(version)}</span><span class="rail-update-label">Check updates</span>`
+      railBtn.title = `Launcher v${version} — check for a new launcher and LarpCeption release (GitHub)`
     }
   }
 
   const banner = el('update-banner')
   if (!banner) return
-  const show =
+  const showLauncher = launcherInstalling || (launcherAdvance && Boolean(launcherUpdate?.assetUrl))
+  const showGame =
     updateInstalling ||
     (Boolean(updateInfo?.updateAvailable) && !updateDismissed && (!ready || updateManual))
-  banner.hidden = !show
-  if (!show) return
+  banner.hidden = !showLauncher && !showGame
+  if (banner.hidden) return
 
-  if (updateInstalling) {
-    const p = updateProgress
-    const msg = p?.message || 'Preparing update…'
-    const hasTotal = p?.total != null && p.total > 0
-    const pct = hasTotal ? Math.min(100, Math.round((p!.bytes / p!.total!) * 100)) : null
-    const detail =
-      p?.stage === 'downloading' && hasTotal
-        ? `${formatBytes(p.bytes)} / ${formatBytes(p.total!)} (${pct}%)`
-        : p?.stage === 'downloading' && p.bytes > 0
-          ? formatBytes(p.bytes)
-          : ''
-    banner.innerHTML = `
+  const blocks: string[] = []
+
+  if (showLauncher && launcherUpdate) {
+    const p = launcherProgress
+    const pct =
+      p?.total != null && p.total > 0 ? Math.min(100, Math.round((p.bytes / p.total) * 100)) : null
+    const sizeText = launcherUpdate.assetSize ? ` · ${formatBytes(launcherUpdate.assetSize)}` : ''
+    const shortHash = launcherUpdate.assetSha256
+      ? ` · SHA-256 ${launcherUpdate.assetSha256.slice(0, 12)}…`
+      : ''
+    blocks.push(`
       <div class="update-banner-head">
         <div class="update-banner-copy">
-          <strong>${esc(msg)}</strong>
-          ${detail ? `<small>${esc(detail)}</small>` : ''}
-        </div>
-      </div>
-      <div class="update-banner-track${pct == null ? ' indeterminate' : ''}">
-        <div class="update-banner-fill" style="width:${pct ?? 35}%"></div>
-      </div>`
-    return
-  }
-
-  if (updateInfo?.updateAvailable) {
-    const sizeText = updateInfo.assetSize ? ` · ${formatBytes(updateInfo.assetSize)}` : ''
-    const busy = isBusyProcess() || runtimeBusy
-    const shortHash = updateInfo.assetSha256 ? ` · SHA-256 ${updateInfo.assetSha256.slice(0, 12)}…` : ''
-    banner.innerHTML = `
-      <div class="update-banner-head">
-        <div class="update-banner-copy">
-          <strong>LarpCeption v${esc(updateInfo.latestVersion)} is available</strong>
-          <small>${esc(updateInfo.buildLabel)}${esc(sizeText)}${esc(shortHash)} · for ${esc(updateInfo.cpu || 'this PC')}</small>
+          <strong>${
+            launcherInstalling
+              ? esc(p?.message || 'Updating the launcher…')
+              : `Launcher v${esc(launcherUpdate.latestVersion)} is available`
+          }</strong>
+          <small>${
+            launcherInstalling
+              ? `The new launcher restarts itself. You are on v${esc(launcherUpdate.currentVersion)}.`
+              : `Launcher update${esc(sizeText)}${esc(shortHash)} · you have v${esc(launcherUpdate.currentVersion)}`
+          }</small>
         </div>
         <div class="update-banner-actions">
-          <button type="button" class="btn sm ghost" data-action="dismiss-update">Later</button>
-          <button type="button" class="btn sm primary" data-action="install-update"${busy ? ' disabled' : ''}>
-            <span>Install</span>
-          </button>
+          ${
+            launcherInstalling
+              ? ''
+              : `<button type="button" class="btn sm ghost" data-action="dismiss-launcher-update">Later</button>
+                 <button type="button" class="btn sm primary" data-action="install-launcher-update"><span>Install and restart</span></button>`
+          }
         </div>
-      </div>`
+      </div>
+      ${
+        launcherInstalling
+          ? `<div class="update-banner-track${pct == null ? ' indeterminate' : ''}">
+               <div class="update-banner-fill" style="width:${pct ?? 35}%"></div>
+             </div>`
+          : ''
+      }`)
   }
+
+  if (showGame) {
+    if (updateInstalling) {
+      const p = updateProgress
+      const msg = p?.message || 'Preparing update…'
+      const hasTotal = p?.total != null && p.total > 0
+      const pct = hasTotal ? Math.min(100, Math.round((p!.bytes / p!.total!) * 100)) : null
+      const detail =
+        p?.stage === 'downloading' && hasTotal
+          ? `${formatBytes(p.bytes)} / ${formatBytes(p.total!)} (${pct}%)`
+          : p?.stage === 'downloading' && p.bytes > 0
+            ? formatBytes(p.bytes)
+            : ''
+      blocks.push(`
+        <div class="update-banner-head">
+          <div class="update-banner-copy">
+            <strong>${esc(msg)}</strong>
+            ${detail ? `<small>${esc(detail)}</small>` : ''}
+          </div>
+        </div>
+        <div class="update-banner-track${pct == null ? ' indeterminate' : ''}">
+          <div class="update-banner-fill" style="width:${pct ?? 35}%"></div>
+        </div>`)
+    } else if (updateInfo?.updateAvailable) {
+      const sizeText = updateInfo.assetSize ? ` · ${formatBytes(updateInfo.assetSize)}` : ''
+      const busy = isBusyProcess() || runtimeBusy
+      const shortHash = updateInfo.assetSha256
+        ? ` · SHA-256 ${updateInfo.assetSha256.slice(0, 12)}…`
+        : ''
+      blocks.push(`
+        <div class="update-banner-head">
+          <div class="update-banner-copy">
+            <strong>LarpCeption v${esc(updateInfo.latestVersion)} is available</strong>
+            <small>${esc(updateInfo.buildLabel)}${esc(sizeText)}${esc(shortHash)} · for ${esc(updateInfo.cpu || 'this PC')}</small>
+          </div>
+          <div class="update-banner-actions">
+            <button type="button" class="btn sm ghost" data-action="dismiss-update">Later</button>
+            <button type="button" class="btn sm primary" data-action="install-update"${busy ? ' disabled' : ''}>
+              <span>Install</span>
+            </button>
+          </div>
+        </div>`)
+    }
+  }
+
+  banner.innerHTML = blocks.join('')
 }
 
 async function checkForUpdates(manual: boolean): Promise<void> {
-  if (updateChecking || updateInstalling) return
-  if (manual && updateInfo?.updateAvailable && updateDismissed) {
-    updateDismissed = false
-    updateManual = true
-    drawUpdateUi()
-    return
+  if (updateChecking || updateInstalling || launcherInstalling) return
+  if (manual && !launcherDismissed && !updateDismissed) {
+    const g = Boolean(updateInfo?.updateAvailable)
+    const l = Boolean(launcherUpdate?.updateAvailable)
+    if (g || l) {
+      // Reopen whatever was dismissed instead of asking GitHub again.
+      updateDismissed = false
+      launcherDismissed = false
+      updateManual = true
+      drawUpdateUi()
+      return
+    }
   }
   if (manual) updateManual = true
   updateChecking = true
   drawUpdateUi()
-  try {
-    const info = await invoke<UpdateInfo>('check_update')
-    updateInfo = info
-    if (info.updateAvailable) {
-      updateDismissed = false
-    } else {
-      // Nothing newer: forget the manual prompt so a later install cannot
-      // leave the "is available" banner pinned open.
-      updateManual = false
-      if (manual) {
-        if (info.installedVersion) {
-          setNotice(`LarpCeption ${info.installedVersion} is already installed and up to date (${info.buildLabel}).`)
-          return
-        }
-        setNotice(`No LarpCeption release found for this PC.`)
-        return
-      }
+
+  const [game, self] = await Promise.allSettled([
+    invoke<UpdateInfo>('check_update'),
+    invoke<LauncherUpdate>('check_launcher_update'),
+  ])
+
+  if (game.status === 'fulfilled') {
+    updateInfo = game.value
+    if (!game.value.updateAvailable) updateDismissed = false
+  }
+  if (self.status === 'fulfilled') {
+    launcherUpdate = self.value
+    if (!self.value.updateAvailable) launcherDismissed = false
+  }
+
+  const gameNew = game.status === 'fulfilled' && game.value.updateAvailable
+  const launcherNew = self.status === 'fulfilled' && self.value.updateAvailable
+  if (gameNew) updateDismissed = false
+  if (launcherNew) launcherDismissed = false
+
+  if (manual) {
+    const parts: string[] = []
+    if (launcherNew) {
+      parts.push(
+        `LarpCeption Launcher v${self.value.latestVersion} is available (you have v${self.value.currentVersion})`,
+      )
     }
+    if (gameNew) {
+      parts.push(`LarpCeption v${game.value.latestVersion} is available`)
+    }
+    if (parts.length) {
+      setNotice(`${parts.join('. ')}.`)
+    } else if (game.status === 'rejected' && self.status === 'rejected') {
+      setNotice(game.reason, true)
+    } else {
+      const version = boot?.appVersion || '?'
+      const gamePart =
+        game.status === 'fulfilled'
+          ? game.value.installedVersion
+            ? `LarpCeption ${game.value.installedVersion} (${game.value.buildLabel})`
+            : 'no LarpCeption release for this PC'
+          : 'LarpCeption could not be checked'
+      setNotice(`Everything is up to date: Launcher v${version}, ${gamePart}.`)
+    }
+  }
+
+  if (!gameNew) updateManual = false
+  updateChecking = false
+  drawUpdateUi()
+}
+
+async function installLauncherUpdate(): Promise<void> {
+  if (launcherInstalling || updateInstalling) return
+  if (isBusyProcess()) {
+    setNotice('Stop LarpCeption before updating the launcher.', true)
+    return
+  }
+  launcherInstalling = true
+  launcherDismissed = false
+  launcherProgress = { stage: 'downloading', message: 'Downloading the new launcher…', bytes: 0, total: null }
+  drawUpdateUi()
+  try {
+    await invoke<void>('install_launcher_update')
+    // Success replaces the executable and restarts it: this process is gone.
+    setNotice('The launcher restarted on the new version.')
   } catch (error) {
-    if (manual) setNotice(error, true)
+    setNotice(error, true)
   } finally {
-    updateChecking = false
+    launcherInstalling = false
+    launcherProgress = undefined
     drawUpdateUi()
   }
 }
@@ -5066,6 +5183,10 @@ async function main(): Promise<void> {
     }),
     listen<UpdateProgress>('update-progress', ({ payload }) => {
       updateProgress = payload
+      drawUpdateUi()
+    }),
+    listen<UpdateProgress>('launcher-update-progress', ({ payload }) => {
+      launcherProgress = payload
       drawUpdateUi()
     }),
   ])

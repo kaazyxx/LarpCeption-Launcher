@@ -7,6 +7,7 @@ mod hardware;
 mod pcsetup;
 mod process;
 mod runtimes;
+mod selfupdate;
 mod settings;
 mod updater;
 
@@ -244,6 +245,22 @@ async fn check_update(state: State<'_, Launcher>) -> Reply<updater::UpdateInfo> 
     .map_err(|error| error.to_string())?
 }
 
+#[tauri::command]
+async fn check_launcher_update() -> Reply<selfupdate::LauncherUpdate> {
+    async_runtime::spawn_blocking(move || reply(selfupdate::check()))
+        .await
+        .map_err(|error| error.to_string())?
+}
+
+/// Replaces the running launcher with the newest release and restarts it. On
+/// success the process is gone before this returns.
+#[tauri::command]
+async fn install_launcher_update(app: AppHandle) -> Reply<()> {
+    async_runtime::spawn_blocking(move || reply(selfupdate::install(&app)))
+        .await
+        .map_err(|error| error.to_string())?
+}
+
 /// Installs the LarpCeption build this PC needs into a folder of its own
 /// (never over one that holds saves) and points the launcher at it.
 #[tauri::command]
@@ -398,6 +415,8 @@ fn main() {
             tauri::WebviewWindowBuilder::from_config(app, window)?
                 .data_directory(webview_data)
                 .build()?;
+            // Executables parked by an earlier launcher update are dead weight.
+            selfupdate::clean_leftovers();
             Ok(())
         })
         .on_window_event(|window, event| {
@@ -422,6 +441,8 @@ fn main() {
             install_runtimes,
             import_runtime,
             check_update,
+            check_launcher_update,
+            install_launcher_update,
             install_larpception,
             cpu_info,
             open_logs,
