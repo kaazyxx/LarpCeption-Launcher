@@ -510,12 +510,39 @@ fn download_verified_zip(app: &AppHandle, client: &Client, info: &UpdateInfo) ->
     Ok(temp)
 }
 
-/// The path a zip entry may be extracted to, under `root`: inside
-/// `LarpCeption/`, without `..`, and never anything under `data/` (the
-/// saves) or `cache/` (the shaders already built).
-fn allowed_entry(raw: &str) -> Option<PathBuf> {
+/// The folder the archive wraps its tree in, with its trailing slash: the
+/// `LarpCeption/` prefix releases historically had, a single `LarpCeption-…/`
+/// folder a re-zip may add, or an empty string for the flat v2 re-upload.
+fn archive_prefix(names: &[String]) -> String {
+    let normalized: Vec<String> = names.iter().map(|name| name.replace('\\', "/")).collect();
+    let root = format!("{PACKAGE_ROOT}/");
+    if normalized.iter().any(|name| name.starts_with(&root)) {
+        return root;
+    }
+    let mut firsts = normalized.iter().filter_map(|name| name.split('/').next());
+    let first = match firsts.next() {
+        Some(first) => first,
+        None => return String::new(),
+    };
+    let single_folder = normalized.iter().all(|name| name.split('/').next() == Some(first));
+    let has_root_file = normalized.iter().any(|name| !name.contains('/'));
+    if single_folder && !has_root_file {
+        format!("{first}/")
+    } else {
+        String::new()
+    }
+}
+
+/// The path a zip entry may be extracted to, under `root`: inside the archive's
+/// wrapping folder when it has one, without `..`, and never anything under
+/// `data/` (the saves) or `cache/` (the shaders already built).
+fn allowed_entry(raw: &str, prefix: &str) -> Option<PathBuf> {
     let normalized = raw.replace('\\', "/");
-    let rest = normalized.strip_prefix(&format!("{PACKAGE_ROOT}/"))?;
+    let rest = if prefix.is_empty() {
+        normalized.as_str()
+    } else {
+        normalized.strip_prefix(prefix)?
+    };
     if rest.is_empty() {
         return None;
     }
@@ -539,13 +566,17 @@ fn allowed_entry(raw: &str) -> Option<PathBuf> {
 fn extract_package(archive_file: File, root: &Path) -> Result<usize> {
     fs::create_dir_all(root).with_context(|| format!("Creating {}", root.display()))?;
     let mut archive = ZipArchive::new(archive_file).context("Opening the downloaded archive")?;
+    let names: Vec<String> = (0..archive.len())
+        .filter_map(|index| archive.by_index(index).ok().map(|entry| entry.name().to_owned()))
+        .collect();
+    let prefix = archive_prefix(&names);
     let mut written = 0usize;
     for index in 0..archive.len() {
         let mut entry = archive.by_index(index).context("Reading an archive entry")?;
         if entry.is_dir() {
             continue;
         }
-        let Some(relative) = allowed_entry(entry.name()) else {
+        let Some(relative) = allowed_entry(entry.name(), &prefix) else {
             continue;
         };
         ensure!(
@@ -722,12 +753,36 @@ mod tests {
 
     #[test]
     fn entries_stay_inside_the_package_and_never_touch_data_or_cache() {
-        assert_eq!(allowed_entry("LarpCeption/bin/larp.exe"), Some(PathBuf::from("bin").join("larp.exe")));
-        assert_eq!(allowed_entry("LarpCeption\\bin\\larp.exe"), Some(PathBuf::from("bin").join("larp.exe")));
-        assert_eq!(allowed_entry("LarpCeption/data/7952987A/saves/x"), None);
-        assert_eq!(allowed_entry("LarpCeption/cache/shaders/x"), None);
-        assert_eq!(allowed_entry("LarpCeption/../evil"), None);
-        assert_eq!(allowed_entry("other/bin/larp.exe"), None);
-        assert_eq!(allowed_entry("LarpCeption/"), None);
+        let prefixed = "LarpCeption/";
+        assert_eq!(
+            allowed_entry("LarpCeption/bin/larp.exe", prefixed),
+            Some(PathBuf::from("bin").join("larp.exe"))
+        );
+        assert_eq!(
+            allowed_entry("LarpCeption\\bin\\larp.exe", prefixed),
+            Some(PathBuf::from("bin").join("larp.exe"))
+        );
+        assert_eq!(allowed_entry("LarpCeption/data/7952987A/saves/x", prefixed), None);
+        assert_eq!(allowed_entry("LarpCeption/cache/shaders/x", prefixed), None);
+        assert_eq!(allowed_entry("LarpCeption/../evil", prefixed), None);
+        assert_eq!(allowed_entry("other/bin/larp.exe", prefixed), None);
+        assert_eq!(allowed_entry("LarpCeption/", prefixed), None);
+        // The v2 re-upload is flat: bin\larp.exe at the archive root.
+        assert_eq!(
+            allowed_entry("bin\\larp.exe", ""),
+            Some(PathBuf::from("bin").join("larp.exe"))
+        );
+        assert_eq!(allowed_entry("data/7952987A/saves/x", ""), None);
+    }
+
+    #[test]
+    fn the_archive_root_is_found_whether_prefixed_flat_or_wrapped() {
+        let owned = |names: &[&str]| names.iter().map(|name| (*name).to_owned()).collect::<Vec<_>>();
+        assert_eq!(archive_prefix(&owned(&["LarpCeption/", "LarpCeption/bin/larp.exe"])), "LarpCeption/");
+        assert_eq!(archive_prefix(&owned(&["bin\\larp.exe", "BUILD.txt"])), "");
+        assert_eq!(
+            archive_prefix(&owned(&["LarpCeption-amd-zen4\\bin\\larp.exe", "LarpCeption-amd-zen4\\BUILD.txt"])),
+            "LarpCeption-amd-zen4/"
+        );
     }
 }

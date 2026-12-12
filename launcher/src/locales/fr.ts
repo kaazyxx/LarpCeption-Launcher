@@ -1341,4 +1341,9 @@ export const fr: Record<string, string> = {
     'DLSS 5 remplace l’upscaler par la version neuronale (leak) : ReShade et l’add-on RenoDX DLSS 5, installés par DLSS5 One-Click (faisalkindi). Le launcher récupère cet outil, vérifie son SHA-256 et l’ouvre — dans sa fenêtre, Add a folder, choisis le dossier du jeu, puis Install. F6 active ou coupe le rendu neuronal en jeu. Il faut une carte RTX ; le DLSS du jeu est optionnel.',
   'GitHub\'s rate limit is reached; try again in a few minutes.':
     'La limite de requêtes GitHub est atteinte ; réessaie dans quelques minutes.',
+  'LarpCeption {0} installed ({1} files).': 'LarpCeption {0} installé ({1} fichiers).',
+  'The archive did not hold bin\\larp.exe ({0} files extracted into {1})':
+    'L’archive ne contenait pas bin\\larp.exe ({0} fichiers extraits dans {1}).',
+  'The downloaded archive held none of LarpCeption\'s files':
+    'L’archive téléchargée ne contenait aucun fichier de LarpCeption.',
 }

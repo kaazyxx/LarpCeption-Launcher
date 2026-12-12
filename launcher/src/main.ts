@@ -4654,11 +4654,15 @@ async function checkForUpdates(manual: boolean): Promise<void> {
     const parts: string[] = []
     if (launcherNew) {
       parts.push(
-        `LarpCeption Launcher v${self.value.latestVersion} is available (you have v${self.value.currentVersion})`,
+        t(
+          'LarpCeption Launcher v{0} is available (you have v{1})',
+          self.value.latestVersion,
+          self.value.currentVersion,
+        ),
       )
     }
     if (gameNew) {
-      parts.push(`LarpCeption v${game.value.latestVersion} is available`)
+      parts.push(t('LarpCeption v{0} is available', game.value.latestVersion))
     }
     if (parts.length) {
       setNotice(`${parts.join('. ')}.`)
@@ -4672,7 +4676,7 @@ async function checkForUpdates(manual: boolean): Promise<void> {
             ? `LarpCeption ${game.value.installedVersion} (${t(game.value.buildLabel)})`
             : 'no LarpCeption release for this PC'
           : 'LarpCeption could not be checked'
-      setNotice(`Everything is up to date: Launcher v${version}, ${gamePart}.`)
+      setNotice(t('Everything is up to date: Launcher v{0}, {1}.', version, gamePart))
     }
   }
 
