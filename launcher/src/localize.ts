@@ -100,6 +100,19 @@ function skipped(element: Element | null): boolean {
   return false
 }
 
+/**
+ * Attributes are translated on the element that carries them, including the
+ * `<input>` and `<textarea>` a `placeholder` lives on, so the text rules above
+ * (which skip those tags) cannot be reused here.
+ */
+function attributesSkipped(element: Element): boolean {
+  for (let node: Element | null = element; node; node = node.parentElement) {
+    if (node.hasAttribute('data-no-i18n')) return true
+    if (node.tagName === 'SCRIPT' || node.tagName === 'STYLE') return true
+  }
+  return false
+}
+
 function localizeNode(node: Node): void {
   if (node.nodeType === Node.TEXT_NODE) {
     if (node.parentElement && skipped(node.parentElement)) return
@@ -117,7 +130,7 @@ function localizeNode(node: Node): void {
   }
   if (node.nodeType !== Node.ELEMENT_NODE) return
   const element = node as Element
-  if (skipped(element)) return
+  if (attributesSkipped(element)) return
   for (const name of ATTRS) {
     const current = element.getAttribute(name)
     if (!current) continue

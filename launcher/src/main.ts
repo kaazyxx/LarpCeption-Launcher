@@ -30,7 +30,7 @@ import {
   type SegmentedOption,
 } from './controls'
 import { LAUNCHER_LANGUAGES, setLanguage, t } from './i18n'
-import { localizeDocument, relocalizeDocument } from './localize'
+import { localizeDocument, relocalizeDocument, translateText } from './localize'
 import {
   applyThemeToDocument,
   buildThemeForPreset,
@@ -52,6 +52,7 @@ import type {
   Bootstrap,
   Config,
   Definition,
+  Dlss5Info,
   Hardware,
   LauncherUpdate,
   Language,
@@ -140,6 +141,12 @@ let updateChecking = false
 let updateInstalling = false
 let updateProgress: UpdateProgress | undefined
 let updateDismissed = false
+// DLSS5 One-Click: the launcher fetches and opens it; the game folder it is
+// pointed at is the one LarpCeption runs from.
+let dlss5Info: Dlss5Info | undefined
+let dlss5Loading = false
+let dlss5Busy = false
+let dlss5Checked = false
 // The launcher's own release, checked beside LarpCeption's in the same pass.
 let launcherUpdate: LauncherUpdate | undefined
 let launcherInstalling = false
@@ -1650,6 +1657,47 @@ function renderDlssRuntimeCallouts(): string {
     .join('')
 }
 
+/**
+ * DLSS 5: the launcher fetches faisalkindi's DLSS5 One-Click, checks it
+ * against the published SHA-256 and opens it. Nothing is patched by the
+ * launcher itself — the tool's own Setup page does the install.
+ */
+function renderDlss5Section(): string {
+  const info = dlss5Info
+  const busy = dlss5Loading || dlss5Busy
+  let status = 'DLSS5 One-Click is fetched, checked against its SHA-256, then opened.'
+  if (dlss5Loading) {
+    status = 'Checking the newest DLSS5 One-Click release…'
+  } else if (info?.problem) {
+    status = `Unavailable: ${info.problem}`
+  } else if (info) {
+    const size = info.assetSize ? ` · ${formatBytes(info.assetSize)}` : ''
+    const hash = info.assetSha256 ? ` · SHA-256 ${info.assetSha256.slice(0, 12)}…` : ''
+    status = info.toolReady
+      ? `v${info.latestVersion} is downloaded${size}${hash} · open it, Add a folder, then Install.`
+      : `v${info.latestVersion} will be downloaded${size}${hash}, verified, then opened.`
+  }
+  const label = info?.toolReady ? 'Open DLSS 5' : 'Download and open'
+  return `
+    <div class="adv-section">
+      <h3 class="adv-section-title">DLSS 5 — Neural Rendering</h3>
+      <p class="adv-section-hint">DLSS 5 replaces the upscaler with the leaked neural build: ReShade plus the RenoDX DLSS 5 add-on, set up by DLSS5 One-Click (faisalkindi). The launcher fetches that tool, checks its SHA-256 and opens it — in its window use Add a folder, pick the game folder, then Install. F6 toggles neural rendering in game. Needs an RTX card; the game's own DLSS is optional.</p>
+      <div class="flat-rows">
+        <div class="setting-row">
+          <div class="setting-info">
+            <div class="setting-label-row"><span class="setting-label">DLSS5 One-Click</span></div>
+            <p class="setting-desc">${esc(status)}</p>
+          </div>
+          <div class="setting-control-cell">
+            <button type="button" class="btn sm primary" data-action="dlss5-run"${busy || Boolean(info?.problem) ? ' disabled' : ''}>
+              ${icons.download}<span>${esc(label)}</span>
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>`
+}
+
 function formatKeyLabel(token: string): string {
   const map: Record<string, string> = {
     Mouse1: 'LMB',
@@ -2141,7 +2189,7 @@ function renderKeybindsTab(): string {
         <div class="setting-row">
           <div class="setting-info">
             <div class="setting-label-row"><span class="setting-label">Controls profile</span></div>
-            <p class="setting-desc">Classic PC is the recommended layout: the engine's own traditional action-game keys, with no key bound twice. Modern PC keeps the engine's stock defaults. AZERTY (ZQSD) is that same Classic PC layout written with French key caps, so forward stays under the same finger — the launcher picks it by itself on a French keyboard. Editing any key turns the profile into Custom.</p>
+            <p class="setting-desc">Classic PC is the recommended layout: it maps traditional PC keys onto the game's Default pad scheme so every key does what its name says — Space jumps, Shift runs, Ctrl crouches. Modern PC keeps the engine's stock defaults, where the ini names follow the Xbox buttons instead, so Shift lands on A (the jump button) and Space lands on X (melee). AZERTY (ZQSD) is the Classic PC layout written with French key caps, so forward stays under the same finger — the launcher picks it by itself on a French keyboard. Editing any key turns the profile into Custom.</p>
           </div>
           <div class="setting-control-cell">
             <div class="segmented" role="radiogroup" aria-label="Controls profile">${keybindProfileOptions
@@ -2249,7 +2297,9 @@ function drawSettingsTabContent(): void {
     host.innerHTML = `
       ${renderUpscalingCallout()}
       ${renderDlssRuntimeCallouts()}
+      ${renderDlss5Section()}
       <div class="flat-rows">${upscalingTabFields.map(renderFieldByKey).join('')}</div>`
+    if (!dlss5Checked && !dlss5Loading) void refreshDlss5()
     return
   }
 
@@ -4419,6 +4469,9 @@ async function runAction(name: string, triggerBtn?: HTMLButtonElement): Promise<
     case 'install-launcher-update':
       await installLauncherUpdate()
       break
+    case 'dlss5-run':
+      await launchDlss5()
+      break
     case 'dismiss-launcher-update':
       launcherDismissed = true
       drawUpdateUi()
@@ -4451,7 +4504,11 @@ function drawUpdateUi(): void {
       railBtn.title = `LarpCeption Launcher v${launcherUpdate!.latestVersion} is available (you have v${esc(version)}) — click to check, then install`
     } else if (updateInfo?.updateAvailable && (!ready || updateManual)) {
       railBtn.innerHTML = `<span class="dot live"></span><span class="rail-update-label">Install LarpCeption v${esc(updateInfo.latestVersion)}</span>`
-      railBtn.title = `LarpCeption v${updateInfo.latestVersion} (${updateInfo.buildLabel}) is available — click to install`
+      railBtn.title = t(
+        'LarpCeption v{0} ({1}) is available — click to install',
+        updateInfo.latestVersion,
+        t(updateInfo.buildLabel),
+      )
     } else {
       railBtn.innerHTML = `<span class="rail-update-ver">v${esc(version)}</span><span class="rail-update-label">Check updates</span>`
       railBtn.title = `Launcher v${version} — check for a new launcher and LarpCeption release (GitHub)`
@@ -4541,7 +4598,7 @@ function drawUpdateUi(): void {
         <div class="update-banner-head">
           <div class="update-banner-copy">
             <strong>LarpCeption v${esc(updateInfo.latestVersion)} is available</strong>
-            <small>${esc(updateInfo.buildLabel)}${esc(sizeText)}${esc(shortHash)} · for ${esc(updateInfo.cpu || 'this PC')}</small>
+            <small>${esc(t(updateInfo.buildLabel))}${esc(sizeText)}${esc(shortHash)} · for ${esc(updateInfo.cpu || 'this PC')}</small>
           </div>
           <div class="update-banner-actions">
             <button type="button" class="btn sm ghost" data-action="dismiss-update">Later</button>
@@ -4612,7 +4669,7 @@ async function checkForUpdates(manual: boolean): Promise<void> {
       const gamePart =
         game.status === 'fulfilled'
           ? game.value.installedVersion
-            ? `LarpCeption ${game.value.installedVersion} (${game.value.buildLabel})`
+            ? `LarpCeption ${game.value.installedVersion} (${t(game.value.buildLabel)})`
             : 'no LarpCeption release for this PC'
           : 'LarpCeption could not be checked'
       setNotice(`Everything is up to date: Launcher v${version}, ${gamePart}.`)
@@ -4673,7 +4730,7 @@ async function installUpdate(): Promise<void> {
     updateDismissed = false
     updateInstalling = false
     updateProgress = undefined
-    setNotice(`LarpCeption v${info.latestVersion} installed (${info.buildLabel}).`)
+    setNotice(`LarpCeption v${info.latestVersion} installed (${t(info.buildLabel)}).`)
     void refreshReady()
     void refreshSettings()
     if (config.paths.larpExe) void refreshRuntimes(false)
@@ -4683,6 +4740,39 @@ async function installUpdate(): Promise<void> {
     updateProgress = undefined
     setNotice(error, true)
     updateChrome()
+  }
+}
+
+async function refreshDlss5(): Promise<void> {
+  if (dlss5Loading) return
+  dlss5Loading = true
+  dlss5Checked = true
+  drawSettingsTabContent()
+  try {
+    dlss5Info = await invoke<Dlss5Info>('check_dlss5')
+  } catch (error) {
+    dlss5Info = undefined
+    setNotice(error, true)
+  } finally {
+    dlss5Loading = false
+    drawSettingsTabContent()
+  }
+}
+
+async function launchDlss5(): Promise<void> {
+  if (dlss5Busy) return
+  dlss5Busy = true
+  drawSettingsTabContent()
+  try {
+    const message = await invoke<string>('launch_dlss5')
+    setNotice(`${translateText(message)} ${t('In its window: Add a folder, pick the game folder, then Install.')}`)
+    dlss5Checked = false
+    await refreshDlss5()
+  } catch (error) {
+    setNotice(error, true)
+  } finally {
+    dlss5Busy = false
+    drawSettingsTabContent()
   }
 }
 

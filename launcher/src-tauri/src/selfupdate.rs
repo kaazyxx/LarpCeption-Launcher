@@ -9,7 +9,7 @@
 use std::{
     fs,
     io::Write,
-    path::PathBuf,
+    path::{Path, PathBuf},
     process::Command,
     time::{Duration, SystemTime},
 };
@@ -17,7 +17,7 @@ use std::{
 use anyhow::{Context, Result, ensure};
 use serde::Serialize;
 use sha2::{Digest, Sha256};
-use tauri::{AppHandle, Emitter};
+use tauri::{AppHandle, Emitter, Manager};
 
 pub const REPO: &str = "kaazyxx/LarpCeption-Launcher";
 pub const CURRENT: &str = env!("CARGO_PKG_VERSION");
@@ -122,23 +122,10 @@ pub fn is_newer(latest: &str, current: &str) -> bool {
     a > b
 }
 
-pub fn check() -> Result<LauncherUpdate> {
+pub fn check(cache_dir: Option<&Path>) -> Result<LauncherUpdate> {
     let client = http_client(Duration::from_secs(20))?;
     let url = format!("https://api.github.com/repos/{REPO}/releases/latest");
-    let response = client
-        .get(&url)
-        .header("Accept", "application/vnd.github+json")
-        .header("X-GitHub-Api-Version", "2022-11-28")
-        .send()
-        .with_context(|| format!("Asking GitHub for the latest {REPO} release"))?;
-    ensure!(
-        response.status().is_success(),
-        "GitHub returned HTTP {} for the launcher release",
-        response.status()
-    );
-    let body = response
-        .text()
-        .context("Reading the launcher release response")?;
+    let body = crate::updater::cached_release(&client, &url, cache_dir, "launcher-release")?;
     let release: GitHubRelease =
         serde_json::from_str(&body).context("Parsing the launcher release metadata")?;
 
@@ -194,7 +181,8 @@ fn emit_progress(app: &AppHandle, stage: &str, message: &str, bytes: u64, total:
 /// and starts it. The running process exits on success: the caller never
 /// returns a value the UI could use.
 pub fn install(app: &AppHandle) -> Result<()> {
-    let info = check()?;
+    let cache = app.path().app_config_dir().ok();
+    let info = check(cache.as_deref())?;
     ensure!(
         info.update_available,
         "The launcher is already on the newest version"

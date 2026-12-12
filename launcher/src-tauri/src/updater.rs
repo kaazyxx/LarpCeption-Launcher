@@ -2,14 +2,15 @@
 //! fetching it from the project's GitHub releases, verified against the
 //! SHA-256 GitHub publishes for the asset.
 //!
-//! The release holds two zips, both the whole `LarpCeption/` folder:
+//! The release holds three zips, all the whole `LarpCeption/` folder:
 //!
 //! | asset | runs on |
 //! |---|---|
-//! | `LarpCeption-avx2.zip` | any AVX2 CPU (Intel Haswell+, AMD Zen 1+) |
-//! | `LarpCeption-znver4.zip` | AMD Ryzen 7000 and up (Zen 4 / Zen 5, AVX-512) |
+//! | `LarpCeption-intel.zip` | Intel 11th Gen (Rocket Lake) and newer |
+//! | `LarpCeption-amd-zen3.zip` | AMD Zen 3 (Ryzen 5000 / 5000X3D) |
+//! | `LarpCeption-amd-zen4.zip` | AMD Zen 4 / Zen 5 (Ryzen 7000 / 9000, AVX-512) |
 //!
-//! Neither has a `SHA256SUMS.txt`; the expected digest is the one GitHub's
+//! None has a `SHA256SUMS.txt`; the expected digest is the one GitHub's
 //! release API reports for the asset (`digest: sha256:…`), which is what the
 //! download is checked against.
 //!
@@ -34,9 +35,10 @@ use crate::config::Config;
 
 /// Where LarpCeption's releases are published.
 pub const REPO: &str = "codyrainy-bit/LarpCeption";
-/// The release's two builds, by asset name.
-pub const ASSET_AVX2: &str = "LarpCeption-avx2.zip";
-pub const ASSET_ZNVER4: &str = "LarpCeption-znver4.zip";
+/// The release's three builds, by asset name.
+pub const ASSET_INTEL: &str = "LarpCeption-intel.zip";
+pub const ASSET_AMD_ZEN3: &str = "LarpCeption-amd-zen3.zip";
+pub const ASSET_AMD_ZEN4: &str = "LarpCeption-amd-zen4.zip";
 /// The launcher's own version (the release's version is LarpCeption's).
 pub const CURRENT_VERSION: &str = env!("CARGO_PKG_VERSION");
 
@@ -51,34 +53,42 @@ const PACKAGE_ROOT: &str = "LarpCeption";
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub enum Build {
-    /// Any AVX2 CPU: Intel Haswell and up, AMD Zen 1 and up.
-    Avx2,
-    /// AMD Zen 4 / Zen 5 (AVX-512).
-    Znver4,
+    /// Intel Rocket Lake (11th Gen) and newer.
+    Intel,
+    /// AMD Zen 3 (Ryzen 5000).
+    AmdZen3,
+    /// AMD Zen 4 / Zen 5 (Ryzen 7000 / 9000, AVX-512).
+    AmdZen4,
 }
 
 impl Build {
     pub fn asset(self) -> &'static str {
         match self {
-            Build::Avx2 => ASSET_AVX2,
-            Build::Znver4 => ASSET_ZNVER4,
+            Build::Intel => ASSET_INTEL,
+            Build::AmdZen3 => ASSET_AMD_ZEN3,
+            Build::AmdZen4 => ASSET_AMD_ZEN4,
         }
     }
 
     pub fn label(self) -> &'static str {
         match self {
-            Build::Avx2 => "AVX2 (Intel Haswell+ / AMD Zen 1+)",
-            Build::Znver4 => "Zen 4 (AMD Ryzen 7000+, AVX-512)",
+            Build::Intel => "Intel 11th Gen+ (Rocket Lake and newer)",
+            Build::AmdZen3 => "AMD Zen 3 (Ryzen 5000)",
+            Build::AmdZen4 => "AMD Zen 4 / Zen 5 (Ryzen 7000 / 9000)",
         }
     }
 
-    /// The build for a CPU description: the Zen 4 one only for AMD Zen 4 and
-    /// newer, which are the only ones with AVX-512.
+    /// The build for a CPU description: all AMD parts take one of the two
+    /// Zen zips (AVX-512 means Zen 4 or newer), everything else the Intel one.
     pub fn for_cpu(brand: &str, avx512: bool) -> Build {
-        if avx512 && brand.to_ascii_lowercase().contains("amd") {
-            Build::Znver4
+        if brand.to_ascii_lowercase().contains("amd") {
+            if avx512 {
+                Build::AmdZen4
+            } else {
+                Build::AmdZen3
+            }
         } else {
-            Build::Avx2
+            Build::Intel
         }
     }
 }
@@ -139,6 +149,9 @@ struct GitHubAsset {
     size: u64,
     #[serde(default)]
     digest: Option<String>,
+    /// GitHub rewrites this when an asset is re-uploaded under the same tag.
+    #[serde(default)]
+    updated_at: Option<String>,
 }
 
 fn emit_progress(app: &AppHandle, stage: &str, message: impl Into<String>, bytes: u64, total: Option<u64>) {
@@ -187,68 +200,199 @@ fn digest_hex(digest: Option<&str>) -> Option<String> {
 /// next check knows that release is already on disk.
 pub const RELEASE_MARKER: &str = ".larp-release.json";
 
-/// The release on disk: its tag, and the archive digest when the launcher
-/// installed it. `None` when the folder is not a LarpCeption install.
-fn installed_release(root: &Path) -> Option<(String, Option<String>)> {
-    if let Ok(text) = fs::read_to_string(root.join(RELEASE_MARKER)) {
+/// What the install folder already holds.
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct Installed {
+    tag: String,
+    /// The archive digest, when the launcher installed it itself.
+    digest: Option<String>,
+    /// When the files were written, in Unix seconds. Used to spot a release
+    /// re-uploaded under the same tag after a manual install.
+    seen: Option<u64>,
+}
+
+fn modified_secs(path: &Path) -> Option<u64> {
+    fs::metadata(path)
+        .ok()?
+        .modified()
+        .ok()?
+        .duration_since(std::time::UNIX_EPOCH)
+        .ok()
+        .map(|elapsed| elapsed.as_secs())
+}
+
+/// The release on disk: its tag, the archive digest when the launcher
+/// installed it, and when it landed. `None` when the folder is not a
+/// LarpCeption install.
+fn installed_release(root: &Path) -> Option<Installed> {
+    let marker = root.join(RELEASE_MARKER);
+    if let Ok(text) = fs::read_to_string(&marker) {
         if let Ok(value) = serde_json::from_str::<serde_json::Value>(&text) {
             if let Some(tag) = value.get("tag").and_then(|tag| tag.as_str()) {
                 let sha = value
                     .get("sha256")
                     .and_then(|sha| sha.as_str())
                     .map(str::to_owned);
-                return Some((tag.to_owned(), sha));
+                return Some(Installed {
+                    tag: tag.to_owned(),
+                    digest: sha,
+                    seen: modified_secs(&marker),
+                });
             }
         }
     }
     // Installs made by hand, or before the marker existed, still carry the
     // build's own BUILD.txt whose `Tag: v2` line names the release.
-    let build_txt = fs::read_to_string(root.join("BUILD.txt")).ok()?;
-    build_txt
-        .lines()
-        .find_map(|line| {
-            let (key, value) = line.split_once(':')?;
-            key.trim()
-                .eq_ignore_ascii_case("tag")
-                .then(|| value.trim().to_owned())
-                .filter(|tag| !tag.is_empty())
-        })
-        .map(|tag| (tag, None))
+    let build_txt = root.join("BUILD.txt");
+    let seen = modified_secs(&build_txt).or_else(|| modified_secs(&root.join("bin").join("larp.exe")));
+    let text = fs::read_to_string(&build_txt).ok()?;
+    let tag = text.lines().find_map(|line| {
+        let (key, value) = line.split_once(':')?;
+        key.trim()
+            .eq_ignore_ascii_case("tag")
+            .then(|| value.trim().to_owned())
+            .filter(|tag| !tag.is_empty())
+    })?;
+    Some(Installed { tag, digest: None, seen })
 }
 
 fn normalized_tag(tag: &str) -> String {
     tag.trim().trim_start_matches(['v', 'V']).to_ascii_lowercase()
 }
 
-/// Whether the install on disk already is this release: the same archive
-/// digest, or the same tag (`v2` in BUILD.txt against the release's `v2-avx2`).
-fn same_release(installed: &(String, Option<String>), latest: &str, latest_sha: Option<&str>) -> bool {
-    if let (Some(have), Some(want)) = (installed.1.as_deref(), latest_sha) {
-        if have.eq_ignore_ascii_case(want) {
-            return true;
-        }
+/// Whether the install on disk is of this release: the same archive digest,
+/// or the same tag family (`v2` in BUILD.txt against the release's `v2-avx2`).
+///
+/// A matching tag is not proof the files are current: the same tag can be
+/// re-uploaded with rebuilt assets. `up_to_date` pairs this with the asset's
+/// upload time to tell a fresh download from a stale one.
+fn same_release(installed: &Installed, latest: &str, latest_sha: Option<&str>) -> bool {
+    if let (Some(have), Some(want)) = (installed.digest.as_deref(), latest_sha) {
+        return have.eq_ignore_ascii_case(want);
     }
-    let have = normalized_tag(&installed.0);
+    let have = normalized_tag(&installed.tag);
     let want = normalized_tag(latest);
     have == want || want.starts_with(&format!("{have}-")) || have.starts_with(&format!("{want}-"))
 }
 
+/// `2026-12-12T20:17:43Z` as Unix seconds.
+///
+/// GitHub always sends this shape in the release API; anything else returns
+/// `None` instead of a guessed date.
+fn parse_utc(text: &str) -> Option<u64> {
+    let bytes = text.as_bytes();
+    if bytes.len() < 20 || bytes[4] != b'-' || bytes[7] != b'-' || bytes[10] != b'T' {
+        return None;
+    }
+    let year: i64 = text.get(0..4)?.parse().ok()?;
+    let month: u32 = text.get(5..7)?.parse().ok()?;
+    let day: u32 = text.get(8..10)?.parse().ok()?;
+    let hour: u64 = text.get(11..13)?.parse().ok()?;
+    let minute: u64 = text.get(14..16)?.parse().ok()?;
+    let second: u64 = text.get(17..19)?.parse().ok()?;
+    if !(1..=12).contains(&month) || !(1..=31).contains(&day) || hour > 23 || minute > 59 || second > 60 {
+        return None;
+    }
+    // Days from civil (Howard Hinnant's algorithm), then the time of day.
+    let y = if month <= 2 { year - 1 } else { year };
+    let era = if y >= 0 { y } else { y - 399 } / 400;
+    let yoe = y - era * 400;
+    let mp = (month as i64 + 9) % 12;
+    let doy = (153 * mp + 2) / 5 + day as i64 - 1;
+    let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+    let days = era * 146_097 + doe - 719_468;
+    Some((days * 86_400 + (hour * 3_600 + minute * 60 + second) as i64).max(0) as u64)
+}
+
+/// Whether the release offers nothing newer than what is on disk.
+///
+/// A launcher-stamped install is compared by archive digest. A hand install
+/// has no digest, so its tag is all there is — but a tag can be re-uploaded
+/// with new builds under the same name, so the asset's upload time has to be
+/// older than the files for the install to count as current.
+fn up_to_date(installed: Option<&Installed>, latest: &str, latest_sha: Option<&str>, asset_updated: Option<u64>) -> bool {
+    let Some(have) = installed else {
+        return false;
+    };
+    if !same_release(have, latest, latest_sha) {
+        return false;
+    }
+    if have.digest.is_none() {
+        if let (Some(seen), Some(release_seen)) = (have.seen, asset_updated) {
+            if release_seen > seen {
+                return false;
+            }
+        }
+    }
+    true
+}
+
+/// The latest-release JSON, kept under the launcher folder so the next check
+/// can be conditional: GitHub does not count a `304 Not Modified` against the
+/// rate limit, and the last good answer is still used when the limit is hit.
+pub(crate) fn cached_release(
+    client: &Client,
+    url: &str,
+    cache_dir: Option<&Path>,
+    name: &str,
+) -> Result<String> {
+    let body_path = cache_dir.map(|dir| dir.join(format!("{name}.json")));
+    let etag_path = cache_dir.map(|dir| dir.join(format!("{name}.etag")));
+    let cached = body_path.as_ref().and_then(|path| fs::read_to_string(path).ok());
+    let etag = etag_path.as_ref().and_then(|path| fs::read_to_string(path).ok());
+
+    let mut request = client
+        .get(url)
+        .header("Accept", "application/vnd.github+json")
+        .header("X-GitHub-Api-Version", "2022-11-28");
+    if let Some(etag) = etag.as_deref() {
+        request = request.header("If-None-Match", etag.trim());
+    }
+    let response = request.send().with_context(|| format!("Asking GitHub for {url}"))?;
+    let status = response.status();
+
+    if status == reqwest::StatusCode::NOT_MODIFIED {
+        if let Some(cached) = cached.as_deref() {
+            return Ok(cached.to_owned());
+        }
+    }
+    if !status.is_success() {
+        // Rate limited, offline, or a transient server error: the last good
+        // answer still beats refusing to say anything.
+        if let Some(cached) = cached.as_deref() {
+            return Ok(cached.to_owned());
+        }
+        if status == reqwest::StatusCode::FORBIDDEN
+            && response.headers().get("x-ratelimit-remaining").and_then(|v| v.to_str().ok())
+                == Some("0")
+        {
+            bail!("GitHub's rate limit is reached; try again in a few minutes.");
+        }
+        bail!("GitHub returned HTTP {status}");
+    }
+
+    let etag = response.headers().get("etag").and_then(|value| value.to_str().ok()).map(str::to_owned);
+    let body = response.text().with_context(|| format!("Reading the {url} response"))?;
+    if let (Some(dir), Some(body_path)) = (cache_dir, body_path.as_ref()) {
+        let _ = fs::create_dir_all(dir);
+        let _ = fs::write(body_path, &body);
+        if let (Some(etag), Some(etag_path)) = (etag, etag_path.as_ref()) {
+            let _ = fs::write(etag_path, etag);
+        }
+    }
+    Ok(body)
+}
+
 /// What the latest release offers for this PC.
-pub fn check(build: Build, cpu: &str, install_root: Option<&Path>) -> Result<UpdateInfo> {
+pub fn check(
+    build: Build,
+    cpu: &str,
+    install_root: Option<&Path>,
+    cache_dir: Option<&Path>,
+) -> Result<UpdateInfo> {
     let client = http_client(Duration::from_secs(20))?;
     let url = format!("https://api.github.com/repos/{REPO}/releases/latest");
-    let response = client
-        .get(&url)
-        .header("Accept", "application/vnd.github+json")
-        .header("X-GitHub-Api-Version", "2022-11-28")
-        .send()
-        .with_context(|| format!("Asking GitHub for the latest {REPO} release"))?;
-    ensure!(
-        response.status().is_success(),
-        "GitHub returned HTTP {}",
-        response.status()
-    );
-    let body = response.text().context("Reading the GitHub release response")?;
+    let body = cached_release(&client, &url, cache_dir, "game-release")?;
     let release: GitHubRelease =
         serde_json::from_str(&body).context("Parsing the GitHub release metadata")?;
 
@@ -258,13 +402,14 @@ pub fn check(build: Build, cpu: &str, install_root: Option<&Path>) -> Result<Upd
     // A release is usable when it has the build for this PC and says what it
     // should hash to; without the digest the download cannot be verified.
     let sha256 = asset.and_then(|a| digest_hex(a.digest.as_deref()));
+    let asset_updated = asset
+        .and_then(|a| a.updated_at.as_deref())
+        .and_then(parse_utc);
     // The release is usable when it has this PC's build and the digest to
     // verify it. It is only *news* when that exact archive is not the one
     // already sitting in the install folder.
     let installed = install_root.and_then(installed_release);
-    let up_to_date = installed
-        .as_ref()
-        .is_some_and(|have| same_release(have, &latest_version, sha256.as_deref()));
+    let up_to_date = up_to_date(installed.as_ref(), &latest_version, sha256.as_deref(), asset_updated);
     let update_available = asset.is_some() && sha256.is_some() && !up_to_date;
 
     Ok(UpdateInfo {
@@ -288,7 +433,7 @@ pub fn check(build: Build, cpu: &str, install_root: Option<&Path>) -> Result<Upd
         build,
         build_label: build.label().to_owned(),
         cpu: cpu.to_owned(),
-        installed_version: installed.map(|(tag, _)| tag),
+        installed_version: installed.map(|installed| installed.tag),
     })
 }
 
@@ -429,7 +574,7 @@ fn package_exe(root: &Path) -> PathBuf {
 /// `install_root` and points the launcher's configuration at it. Nothing
 /// outside `install_root` and the launcher's own configuration is written.
 pub fn install(app: &AppHandle, base: &Path, install_root: &Path, build: Build, cpu: &str) -> Result<UpdateInfo> {
-    let info = check(build, cpu, None)?;
+    let info = check(build, cpu, None, Some(base))?;
     if !info.update_available {
         bail!(
             "GitHub has no verified {} build of LarpCeption in its latest release ({}).",
@@ -489,16 +634,40 @@ pub fn install(app: &AppHandle, base: &Path, install_root: &Path, build: Build, 
 mod tests {
     use super::*;
 
+    fn installed(tag: &str, digest: Option<&str>, seen: Option<u64>) -> Installed {
+        Installed {
+            tag: tag.to_owned(),
+            digest: digest.map(str::to_owned),
+            seen,
+        }
+    }
+
     #[test]
     fn same_release_accepts_tag_prefix_and_digest() {
-        let manual = ("v2".to_owned(), None);
+        let manual = installed("v2", None, None);
         assert!(same_release(&manual, "v2-avx2", None));
         assert!(!same_release(&manual, "v3-avx2", None));
 
-        let stamped = ("2-avx2".to_owned(), Some("abc".to_owned()));
+        let stamped = installed("2-avx2", Some("abc"), None);
         assert!(same_release(&stamped, "9-other", Some("ABC")));
         assert!(!same_release(&stamped, "9-other", Some("def")));
-        assert!(!same_release(&("3".to_owned(), None), "2-avx2", None));
+        assert!(!same_release(&installed("3", None, None), "2-avx2", None));
+    }
+
+    #[test]
+    fn a_republished_tag_is_news_until_its_files_land() {
+        // A manual install from the first upload: its files predate the
+        // rebuilt assets GitHub now lists under the same tag.
+        let stale = installed("v2", None, Some(1_000));
+        assert!(!up_to_date(Some(&stale), "2-avx2", Some("new"), Some(2_000)));
+        // Same tag, but the release's assets are older than the install.
+        let fresh = installed("v2-avx2", None, Some(3_000));
+        assert!(up_to_date(Some(&fresh), "2-avx2", Some("new"), Some(2_000)));
+        // A launcher-stamped install is trusted by digest, clocks aside.
+        let stamped = installed("2-avx2", Some("new"), Some(1_000));
+        assert!(up_to_date(Some(&stamped), "2-avx2", Some("new"), None));
+        // Nothing installed is never current.
+        assert!(!up_to_date(None, "2-avx2", Some("new"), Some(2_000)));
     }
 
     #[test]
@@ -507,25 +676,31 @@ mod tests {
         assert_eq!(installed_release(dir.path()), None);
 
         std::fs::write(dir.path().join("BUILD.txt"), "LarpCeption v2\nTag: v2\nCommit: abc\n").unwrap();
-        assert_eq!(installed_release(dir.path()), Some(("v2".to_owned(), None)));
+        let manual = installed_release(dir.path()).unwrap();
+        assert_eq!(manual.tag, "v2");
+        assert_eq!(manual.digest, None);
+        assert!(manual.seen.is_some());
 
         std::fs::write(
             dir.path().join(RELEASE_MARKER),
-            r#"{"tag":"2-avx2","asset":"LarpCeption-avx2.zip","sha256":"abc"}"#,
+            r#"{"tag":"2-avx2","asset":"LarpCeption-intel.zip","sha256":"abc"}"#,
         )
         .unwrap();
-        assert_eq!(
-            installed_release(dir.path()),
-            Some(("2-avx2".to_owned(), Some("abc".to_owned())))
-        );
+        let marked = installed_release(dir.path()).unwrap();
+        assert_eq!(marked.tag, "2-avx2");
+        assert_eq!(marked.digest.as_deref(), Some("abc"));
     }
 
     #[test]
-    fn zen4_build_only_for_amd_with_avx512() {
-        assert_eq!(Build::for_cpu("AMD Ryzen 9 7950X", true), Build::Znver4);
-        assert_eq!(Build::for_cpu("AMD Ryzen 5 5600", false), Build::Avx2);
-        assert_eq!(Build::for_cpu("Intel(R) Core(TM) i7-12700KF", true), Build::Avx2);
-        assert_eq!(Build::for_cpu("Intel(R) Core(TM) i7-12700KF", false), Build::Avx2);
+    fn build_follows_the_cpu_vendor_and_avx512() {
+        assert_eq!(Build::for_cpu("AMD Ryzen 9 7950X", true), Build::AmdZen4);
+        assert_eq!(Build::for_cpu("AMD Ryzen 5 5600", false), Build::AmdZen3);
+        assert_eq!(Build::for_cpu("AMD Ryzen 7 5800X3D", false), Build::AmdZen3);
+        assert_eq!(Build::for_cpu("Intel(R) Core(TM) i7-12700KF", true), Build::Intel);
+        assert_eq!(Build::for_cpu("Intel(R) Core(TM) i7-12700KF", false), Build::Intel);
+        assert_eq!(Build::Intel.asset(), "LarpCeption-intel.zip");
+        assert_eq!(Build::AmdZen3.asset(), "LarpCeption-amd-zen3.zip");
+        assert_eq!(Build::AmdZen4.asset(), "LarpCeption-amd-zen4.zip");
     }
 
     #[test]

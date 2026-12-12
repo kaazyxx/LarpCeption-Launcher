@@ -3,6 +3,7 @@
 mod advice;
 mod bindings;
 mod config;
+mod dlss5;
 mod hardware;
 mod pcsetup;
 mod process;
@@ -258,7 +259,7 @@ async fn check_update(state: State<'_, Launcher>) -> Reply<updater::UpdateInfo> 
                 .ok()
                 .and_then(|config| process::runtime_dir(&config.paths.larp_exe).ok())
                 .and_then(|bin| bin.parent().map(Path::to_path_buf));
-            updater::check(build, &cpu.brand, install_root.as_deref())
+            updater::check(build, &cpu.brand, install_root.as_deref(), Some(&base))
         })())
     })
     .await
@@ -266,8 +267,9 @@ async fn check_update(state: State<'_, Launcher>) -> Reply<updater::UpdateInfo> 
 }
 
 #[tauri::command]
-async fn check_launcher_update() -> Reply<selfupdate::LauncherUpdate> {
-    async_runtime::spawn_blocking(move || reply(selfupdate::check()))
+async fn check_launcher_update(state: State<'_, Launcher>) -> Reply<selfupdate::LauncherUpdate> {
+    let base = state.base.clone();
+    async_runtime::spawn_blocking(move || reply(selfupdate::check(Some(&base))))
         .await
         .map_err(|error| error.to_string())?
 }
@@ -279,6 +281,35 @@ async fn install_launcher_update(app: AppHandle) -> Reply<()> {
     async_runtime::spawn_blocking(move || reply(selfupdate::install(&app)))
         .await
         .map_err(|error| error.to_string())?
+}
+
+/// The DLSS5 One-Click release, and whether the launcher already holds it.
+#[tauri::command]
+async fn check_dlss5(state: State<'_, Launcher>) -> Reply<dlss5::Dlss5Info> {
+    let base = state.base.clone();
+    async_runtime::spawn_blocking(move || reply(dlss5::check(&base)))
+        .await
+        .map_err(|error| error.to_string())?
+}
+
+/// Fetches DLSS5 One-Click when needed and opens it on the game's folder, so
+/// its Setup page is already pointed at LarpCeption.
+#[tauri::command]
+async fn launch_dlss5(state: State<'_, Launcher>) -> Reply<String> {
+    let base = state.base.clone();
+    async_runtime::spawn_blocking(move || {
+        reply((|| {
+            let config = Config::load(&base)?;
+            let install = process::runtime_dir(&config.paths.larp_exe)
+                .ok()
+                .and_then(|bin| bin.parent().map(Path::to_path_buf))
+                .or_else(|| config.paths.data_dir.parent().map(Path::to_path_buf))
+                .context("Set the LarpCeption executable before opening DLSS 5")?;
+            dlss5::run(&base, &install)
+        })())
+    })
+    .await
+    .map_err(|error| error.to_string())?
 }
 
 /// Installs the LarpCeption build this PC needs into a folder of its own
@@ -463,6 +494,8 @@ fn main() {
             check_update,
             check_launcher_update,
             install_launcher_update,
+            check_dlss5,
+            launch_dlss5,
             install_larpception,
             cpu_info,
             open_logs,

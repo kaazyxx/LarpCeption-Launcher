@@ -50,7 +50,7 @@ export const fr: Record<string, string> = {
   'Close': 'Fermer',
   'Dismiss notice': 'Masquer le message',
   'Jump to latest': 'Aller au plus récent',
-  'Back to the stock Modern PC layout': 'Revenir au profil Modern PC d’origine',
+  'Back to the stock Modern PC layout': 'Revenir au profil PC moderne d’origine',
   'Reload': 'Recharger',
   'Later': 'Plus tard',
 
@@ -62,6 +62,15 @@ export const fr: Record<string, string> = {
   'Stopping…': 'Arrêt…',
   'Canceling…': 'Annulation…',
   'Quick settings': 'Réglages rapides',
+  'LarpCeption · Quick settings save automatically and apply when the game starts.':
+    'LarpCeption · Les réglages rapides sont enregistrés automatiquement et appliqués au démarrage du jeu.',
+  '{0} / {1} verified · SHA-256': '{0} / {1} vérifiés · SHA-256',
+  '{0}/{1} runtimes verified': '{0}/{1} composants vérifiés',
+  'Screen edges': 'Bords de l’écran',
+  'Everything is already tuned for {0}.': 'Tout est déjà réglé pour {0}.',
+  '{0} changes for {1}. Game settings apply when the game starts; launch options on the next launch.':
+    '{0} changements pour {1}. Les réglages du jeu s’appliquent au démarrage ; les options de lancement au prochain lancement.',
+  'Apply all ({0})': 'Tout appliquer ({0})',
   'Quick graphics settings': 'Réglages graphiques rapides',
   'Recommended settings': 'Réglages recommandés',
   'Recommended Setup:': 'Configuration recommandée :',
@@ -386,8 +395,8 @@ export const fr: Record<string, string> = {
   'Bind Escape key': 'Assigner la touche Échap',
   'Esc': 'Échap',
   'Controls profile': 'Profil de commandes',
-  'Modern PC': 'Modern PC',
-  'Classic PC': 'Classic PC',
+  'Modern PC': 'PC moderne',
+  'Classic PC': 'PC classique',
   'AZERTY (ZQSD)': 'AZERTY (ZQSD)',
   'Custom': 'Personnalisé',
   'Reference — what each key does in game': 'Référence — ce que fait chaque touche en jeu',
@@ -590,7 +599,6 @@ export const fr: Record<string, string> = {
   'Unlock Native DLSS Frame Generation': 'Débloquer la génération d’images DLSS native',
   'Untested Title Graphics': 'Graphismes du jeu non testés',
   'Window controls': 'Contrôles de la fenêtre',
-  'Filter advanced &amp; engine settings…': 'Filtrer les réglages avancés et moteur…',
   'Checking runtimes…': 'Vérification des composants…',
   'Checking.': 'Vérification.',
   'Checking your PC.': 'Vérification de ton PC.',
@@ -605,4 +613,732 @@ export const fr: Record<string, string> = {
   'None detected. Plug a DualSense or DualShock 4 in over USB, or pair it in Windows Bluetooth settings; the engine picks it up as soon as it appears, even mid-game.':
     'Aucune détectée. Branche une DualSense ou une DualShock 4 en USB, ou appaire-la dans les réglages Bluetooth de Windows ; le moteur la prend dès qu’elle apparaît, même en jeu.',
   'Could not load controls.ini.': 'Impossible de charger controls.ini.',
+
+  // ── Rendered DOM pass: labels, hints and engine text the templates build ──
+  ' (will be created on edit)': ' (sera créé à la modification)',
+  '+ Add': '+ Ajouter',
+  '+ Bind': '+ Assigner',
+  '-1 Level': '-1 niveau',
+  '-2 Levels': '-2 niveaux',
+  '1 / Arrow Up': '1 / Flèche haut',
+  '1 level down': '1 niveau en moins',
+  '2 / Arrow Down': '2 / Flèche bas',
+  '2 levels down': '2 niveaux en moins',
+  'AMD FSR inserts 1 generated frame (2×) on any GPU.':
+    'AMD FSR insère 1 image générée (2×) sur n’importe quelle carte.',
+  'Accelerate': 'Accélérer',
+  'Accent': 'Accent',
+  'Accent Text': 'Texte d’accent',
+  'Active': 'Actif',
+  'Active · DLSS Frame Gen unlocked for RTX 20/30/40':
+    'Actif · Frame Gen DLSS débloquée pour RTX 20/30/40',
+  'Aim': 'Viser',
+  'Aim sensitivity - / +': 'Sensibilité de visée - / +',
+  'Aim-Down-Sights Multiplier': 'Multiplicateur de visée (ADS)',
+  'All Runtimes Verified': 'Tous les composants vérifiés',
+  'Allow Tearing is on: VSync would override G-SYNC/FreeSync and add a frame of latency.':
+    'Le tearing est autorisé : le VSync prendrait le dessus sur G-SYNC/FreeSync et ajouterait une image de latence.',
+  'Arc GPUs run XeSS on their own matrix units: sharper than FSR at a similar cost.':
+    'Les cartes Arc exécutent XeSS sur leurs propres unités matricielles : plus net que FSR à coût comparable.',
+  'At the wheel of a car, a boat or a bike: W/S are gas and brake, the arrow keys lean, and the Horn, Radio and Headlights keys work. F5 toggles it in game.':
+    'Au volant d’une voiture, d’un bateau ou d’une moto : W/S sont l’accélérateur et le frein, les flèches font pencher, et les touches Klaxon, Radio et Phares fonctionnent. F5 l’active en jeu.',
+  'Auto (0.2)': 'Auto (0,2)',
+  'Auto (2.40)': 'Auto (2,40)',
+  'Auto · Performance (INT8 2:4)': 'Auto · Performance (INT8 2:4)',
+  'Auto · Precision (INT8)': 'Auto · Précision (INT8)',
+  'Auto · uses built-in mfg/MFGUnlocker.dll': 'Auto · utilise le mfg/MFGUnlocker.dll intégré',
+  'Balanced': 'Équilibré',
+  'Base': 'Base',
+  'Bind Headlights': 'Assigner les phares',
+  'Bind Horn': 'Assigner le klaxon',
+  'Bind Radio / Q (context)': 'Assigner Radio / Q (contextuel)',
+  'Bind Throttle Down (Num -)': 'Assigner gaz - (Num -)',
+  'Bind Throttle Up (Num +)': 'Assigner gaz + (Num +)',
+  'Bksp': 'Ret. arr.',
+  'Boat jump': 'Saut de bateau',
+  'Borderless fills the whole monitor with Direct Flip and instant Alt+Tab (default). Windowed uses a standard movable frame. Alt+Enter toggles anytime.':
+    'Sans bordure remplit tout l’écran via Direct Flip et un Alt+Tab instantané (par défaut). Fenêtré utilise un cadre déplaçable classique. Alt+Entrée bascule à tout moment.',
+  'Borderless toggle': 'Bascule sans bordure',
+  'Brake / reverse': 'Frein / marche arrière',
+  'Camera': 'Caméra',
+  'Camera and object motion blur.': 'Flou de bougé sur la caméra et les objets.',
+  'Camera auto-center': 'Recentrage caméra',
+  'Caps': 'Verr. maj',
+  'Caps Lock': 'Verr. maj',
+  'Caution': 'Attention',
+  'Chalk': 'Craie',
+  'Change': 'Changer',
+  'Changes save automatically': 'Les changements sont enregistrés automatiquement',
+  'Character wheel': 'Roue des personnages',
+  'Checking your PC…': 'Vérification de ton PC…',
+  'Checks your PC for the usual causes of crashes and low FPS, and fixes them in one click.':
+    'Analyse ton PC pour les causes habituelles de plantages et de FPS bas, et les corrige en un clic.',
+  'Choose Folder': 'Choisir un dossier',
+  'Cinematic auto-drive': 'Conduite auto cinématique',
+  'Compute a recommendation with Recheck.': 'Lance Revérifier pour obtenir une recommandation.',
+  'Configure Data Directory in Settings → Game & Paths to save settings.ini.':
+    'Configure le dossier de données dans Réglages → Jeu et dossiers pour enregistrer settings.ini.',
+  'Configure larp.exe first to inspect runtimes.':
+    'Configure d’abord larp.exe pour inspecter les composants.',
+  'Configure larp.exe to set runtime directory':
+    'Configure larp.exe pour définir le dossier des composants',
+  'Console profile': 'Profil console',
+  'Console profile:': 'Profil console :',
+  'Console profile: Series S': 'Profil console : Series S',
+  'Console profile: Series X': 'Profil console : Series X',
+  'Controller scan: no PlayStation controller found.':
+    'Analyse des manettes : aucune manette PlayStation détectée.',
+  'Controls profile saved': 'Profil de commandes enregistré',
+  'Cool neutral dark': 'Sombre neutre et froid',
+  'Copied runtime directory path.': 'Chemin du dossier des composants copié.',
+  'Core D3D12': 'Cœur D3D12',
+  'Crisp studio gray': 'Gris studio net',
+  'Cursor lock toggle': 'Bascule verrouillage du curseur',
+  'Cycle weapon': 'Changer d’arme',
+  'D-Down': 'Croix bas',
+  'D-Left': 'Croix gauche',
+  'D-Pad Left': 'Croix gauche',
+  'D-Pad Right': 'Croix droite',
+  'D-Right': 'Croix droite',
+  'D-Up': 'Croix haut',
+  'DLSS Frame Gen + Reflex': 'Frame Gen DLSS + Reflex',
+  'DLSS INT8 Accelerator': 'Accélérateur DLSS INT8',
+  'DLSS Quality + DLSS FG 2× + Reflex': 'DLSS Qualité + FG DLSS 2× + Reflex',
+  'DLSS Ray Reconstruction': 'Reconstruction de rayons DLSS',
+  'DLSS frame generation is the cleanest generator on NVIDIA cards: no FSR artifacts on the HUD and particles.':
+    'La génération d’images DLSS est la plus propre sur les cartes NVIDIA : aucun artefact FSR sur l’ATH ni sur les particules.',
+  'DLSS sharpening filter: RCAS prevents halos and damps RT grain (default); CAS adds extra micro-contrast pop.':
+    'Filtre de netteté DLSS : RCAS évite les halos et atténue le grain du ray tracing (par défaut) ; CAS ajoute du micro-contraste.',
+  'DLSS uses NVIDIA Streamline (2×–4×); FSR works on any GPU (2×); XeSS runs at 2× on NVIDIA/AMD and 2×–4× on Intel Arc.':
+    'DLSS passe par NVIDIA Streamline (2×–4×) ; FSR fonctionne sur toutes les cartes (2×) ; XeSS tourne en 2× sur NVIDIA/AMD et 2×–4× sur Intel Arc.',
+  'Dark volcanic charcoal & orange': 'Charbon volcanique sombre et orange',
+  'Deep matte black': 'Noir mat profond',
+  'Default (K)': 'Par défaut (K)',
+  'Del': 'Suppr',
+  'Display brightness curve. Auto matches the console default (2.40).':
+    'Courbe de luminosité de l’écran. Auto suit la valeur par défaut console (2,40).',
+  'Downloading the new launcher…': 'Téléchargement du nouveau launcher…',
+  'Drive-by aim': 'Visée en conduite',
+  'Dynamic (game)': 'Dynamique (jeu)',
+  'Ember': 'Braise',
+  'End': 'Fin',
+  'Enter': 'Entrée',
+  'Enter / exit': 'Entrer / sortir',
+  'Error': 'Erreur',
+  'Esc / P': 'Échap / P',
+  'Escape': 'Échap',
+  'Every LarpCeption and LarpCity save on this PC. Pick the ones to copy into this install.':
+    'Toutes les sauvegardes LarpCeption et LarpCity de ce PC. Choisis celles à copier dans cette installation.',
+  'Experimental (build 1.0.2.1). Off removes extra dark vignette when aiming or driving fast.':
+    'Expérimental (build 1.0.2.1). Désactivé retire la vignette sombre supplémentaire en visée ou à vive allure.',
+  'Experimental (partial). Off removes dark top/bottom/side screen gradients; re-enable if blocky artifacts appear.':
+    'Expérimental (partiel). Désactivé retire les dégradés sombres en haut, en bas et sur les côtés ; réactive si des artefacts apparaissent.',
+  'Experimental. Off keeps distant scenes and backgrounds sharp (applies on next launch).':
+    'Expérimental. Désactivé garde nets les décors et arrière-plans lointains (au prochain lancement).',
+  'Experimental. Off removes corner darkening; uses translated composite shader on next launch.':
+    'Expérimental. Désactivé retire l’assombrissement des coins ; utilise un shader composite traduit au prochain lancement.',
+  'Experimental. Off skips heat shimmer distortion in early composite & scattering while keeping sky/atmosphere intact.':
+    'Expérimental. Désactivé saute la distorsion de chaleur dans le composite et le scattering initiaux, ciel et atmosphère intacts.',
+  'FPS cap': 'Limite de FPS',
+  'FSR Frame Generation supports 2× only.': 'La génération d’images FSR ne prend en charge que 2×.',
+  'FSR Quality + FSR FG 2×': 'FSR Qualité + FG FSR 2×',
+  'FSR runs on every card and buys back the frames of a lower internal resolution.':
+    'FSR tourne sur toutes les cartes et récupère les images d’une résolution interne plus basse.',
+  'File': 'Fichier',
+  'Finish setup on the Play page first': 'Termine d’abord la configuration sur la page Jouer',
+  'Fire': 'Tirer',
+  'Fire from vehicle': 'Tirer depuis un véhicule',
+  'First person toggle': 'Bascule première personne',
+  'Fix needed': 'Correction nécessaire',
+  'Flight mouse option': 'Option souris en vol',
+  'Fly With the Mouse': 'Voler à la souris',
+  'Focus / special': 'Concentration / spécial',
+  'Found automatically when placed beside the launcher':
+    'Détecté automatiquement à côté du launcher',
+  'Frame generation: 2x': 'Génération d’images : 2x',
+  'Frame generator: DLSS': 'Générateur d’images : DLSS',
+  'Free up 20+ GB on your Windows drive (or add a pagefile on another SSD) and close browsers/heavy apps.':
+    'Libère 20 Go et plus sur ton disque Windows (ou ajoute un fichier d’échange sur un autre SSD) et ferme les navigateurs et applications lourdes.',
+  'Gamepad': 'Manette',
+  'HDR10 output (BT.2020 PQ). Requires Windows HDR enabled on an HDR display; falls back cleanly to SDR otherwise (applies on next launch).':
+    'Sortie HDR10 (BT.2020 PQ). Nécessite le HDR Windows activé sur un écran HDR ; repasse proprement en SDR sinon (au prochain lancement).',
+  'HUD placement: screen edges': 'Placement de l’ATH : bords de l’écran',
+  'Hairline': 'Filet',
+  'Hardware': 'Matériel',
+  'High': 'Élevé',
+  'High confidence': 'Confiance élevée',
+  'Higher quality renders more native pixels; Performance gives more FPS. Native / DLAA renders at full resolution for the best image (Series X only, needs the most VRAM).':
+    'Qualité supérieure rend plus de pixels natifs ; Performance donne plus de FPS. Natif / DLAA rend à pleine résolution pour la meilleure image (Series X uniquement, demande le plus de VRAM).',
+  'Highest frame rate the game runs at.': 'Fréquence d’images maximale du jeu.',
+  'Hold drag key + mouse': 'Maintiens la touche de glisser + la souris',
+  'Home': 'Début',
+  'How far objects and grass are drawn. Below 100% cuts CPU draw calls in the city; changes apply live.':
+    'Distance de dessin des objets et de l’herbe. Sous 100 %, réduit les appels de dessin CPU en ville ; appliqué en direct.',
+  'How far the camera turns per mouse count (stock 1.0).':
+    'Amplitude de rotation de la caméra par unité de souris (valeur d’origine 1,0).',
+  'How many pedestrians spawn. Lower cuts CPU AI and draw load; changes apply live.':
+    'Nombre de piétons générés. Plus bas réduit l’IA CPU et le dessin ; appliqué en direct.',
+  'How many road and parked vehicles spawn. Lower cuts CPU simulation and draw load; changes apply live.':
+    'Nombre de véhicules en circulation et garés. Plus bas réduit la simulation CPU et le dessin ; appliqué en direct.',
+  'Import runtime files': 'Importer les composants',
+  'Import selected': 'Importer la sélection',
+  'In a plane or helicopter cockpit, the mouse flies pitch and roll instead of turning the camera. Needs the aircraft keys bound.':
+    'Dans un avion ou un hélicoptère, la souris pilote le tangage et le roulis au lieu de tourner la caméra. Nécessite les touches d’appareil assignées.',
+  'Info': 'Info',
+  'Ink': 'Encre',
+  'Ins': 'Inser',
+  'Inserts generated frames between rendered frames for smoother motion (FSR is 2×; XeSS is 2× on NVIDIA/AMD and up to 4× on Intel Arc).':
+    'Insère des images générées entre les images rendues pour un mouvement plus fluide (FSR : 2× ; XeSS : 2× sur NVIDIA/AMD et jusqu’à 4× sur Intel Arc).',
+  'Inserts generated frames between rendered ones.':
+    'Insère des images générées entre les images rendues.',
+  'Installed': 'Installé',
+  'Installed and verified DLSS Frame Gen + MFG-Unlocker runtimes.':
+    'Composants Frame Gen DLSS + MFG-Unlocker installés et vérifiés.',
+  'Installed but turned off': 'Installé mais désactivé',
+  'Installing runtimes…': 'Installation des composants…',
+  'Intel XeSS Frame Generation runs at 2× on NVIDIA/AMD GPUs (3×/4× require Intel Arc).':
+    'La génération d’images Intel XeSS tourne en 2× sur GPU NVIDIA/AMD (3×/4× requièrent Intel Arc).',
+  'Intel XeSS runs at 2× on NVIDIA/AMD (3×/4× require Intel Arc).':
+    'Intel XeSS tourne en 2× sur NVIDIA/AMD (3×/4× requièrent Intel Arc).',
+  'Interact': 'Interagir',
+  'Invalid path': 'Chemin invalide',
+  'Invert Weapon Wheel Scroll': 'Inverser le défilement de la roue d’armes',
+  'Invert Y-Axis': 'Inverser l’axe Y',
+  'Keybind removed': 'Raccourci supprimé',
+  'Keybind saved': 'Raccourci enregistré',
+  'Keybinds reset': 'Raccourcis réinitialisés',
+  'Keyboard': 'Clavier',
+  'Keyboard & Mouse': 'Clavier et souris',
+  'Keyboard Driving': 'Conduite au clavier',
+  'LOD & Streaming': 'LOD et streaming',
+  'LS Down': 'Stick G bas',
+  'LS Left': 'Stick G gauche',
+  'LS Right': 'Stick G droite',
+  'LS Up': 'Stick G haut',
+  'LS drag': 'Glisser stick G',
+  'Landing gear': 'Train d’atterrissage',
+  'Larp settings': 'Réglages Larp',
+  'LarpCeption could not be checked': 'LarpCeption n’a pas pu être vérifié',
+  'Last run failed': 'Dernier lancement échoué',
+  'Lazy pipelines: On': 'Pipelines différées : activé',
+  'Left Click Punches Unarmed': 'Clic gauche frappe à mains nues',
+  'Left mouse / X': 'Souris gauche / X',
+  'Lighting & Global Illumination': 'Éclairage et illumination globale',
+  'Look behind': 'Regarder derrière',
+  'Look speed while aiming a weapon. 1.0 leaves it unchanged.':
+    'Vitesse de visée avec une arme. 1,0 la laisse inchangée.',
+  'Looking for LarpCity saves…': 'Recherche des sauvegardes LarpCity…',
+  'Looking through AppData, Documents, Desktop and Downloads…':
+    'Analyse de AppData, Documents, Bureau et Téléchargements…',
+  'Low': 'Bas',
+  'Lowering texture detail saves VRAM on 8 GB GPUs.':
+    'Baisser le détail des textures économise la VRAM sur les GPU 8 Go.',
+  'MFG-Unlocker v1.7.3 verified — unlocks native DLSS Frame Gen (2×–4×) on RTX 20/30/40.':
+    'MFG-Unlocker v1.7.3 vérifié — débloque la Frame Gen DLSS native (2×–4×) sur RTX 20/30/40.',
+  'MFG-Unlocker: On': 'MFG-Unlocker : activé',
+  'Measured guess': 'Estimation mesurée',
+  'Medium': 'Moyen',
+  'Melee': 'Corps à corps',
+  'Menu': 'Menu',
+  'Mouse Look Sensitivity': 'Sensibilité de la souris',
+  'Mouse counts from the centre to a full stick for the puzzle drag keys.':
+    'Unités de souris du centre à un stick complet pour les touches de glisser d’énigme.',
+  'Mouse flight': 'Vol à la souris',
+  'Muted Text': 'Texte atténué',
+  'NV Profile…': 'Profil NV…',
+  'NVIDIA Reflex: On': 'NVIDIA Reflex : activé',
+  'Native / DLAA (Experimental)': 'Natif / DLAA (expérimental)',
+  'No GPU reported': 'Aucun GPU détecté',
+  'No LarpCity saves found automatically. Pick the LarpCity folder (the one with larp.exe or its data folder).':
+    'Aucune sauvegarde LarpCity trouvée automatiquement. Choisis le dossier LarpCity (celui qui contient larp.exe ou son dossier data).',
+  'Nose down / up': 'Piquer / cabrer',
+  'Not configured': 'Non configuré',
+  'Not scanned': 'Non analysé',
+  'Not set': 'Non défini',
+  'Nothing to fix': 'Rien à corriger',
+  'Num *': 'Num *',
+  'Num +': 'Num +',
+  'Num -': 'Num -',
+  'Num .': 'Num .',
+  'Num /': 'Num /',
+  'Num Ent': 'Num Entrée',
+  'Off (Stock FP16)': 'Désactivé (FP16 d’origine)',
+  'On a 21:9 or 32:9 screen a centred HUD leaves empty bands either side of the radar and the meters; screen edges puts them at the corners.':
+    'Sur un écran 21:9 ou 32:9, un ATH centré laisse des bandes vides de chaque côté du radar et des jauges ; bords de l’écran les place dans les coins.',
+  'On foot and unarmed, the left mouse button also throws a punch. Never with a weapon out.':
+    'À pied et sans arme, le clic gauche donne aussi un coup de poing. Jamais avec une arme sortie.',
+  'On-foot mode toggle': 'Bascule mode à pied',
+  'On: the camera stays where you leave it. Off: it swings back on its own. F8 cycles it in game.':
+    'Activé : la caméra reste où tu la laisses. Désactivé : elle revient seule. F8 fait défiler les modes en jeu.',
+  'Only used with DLSS Frame Generation.': 'Utilisé seulement avec la Frame Gen DLSS.',
+  'Only when Upscaler is enabled.': 'Seulement quand la mise à l’échelle est activée.',
+  'Only when Upscaler is set to DLSS or Auto (FSR/XeSS handle sharpening).':
+    'Seulement quand la mise à l’échelle est sur DLSS ou Auto (FSR/XeSS gèrent la netteté).',
+  'Only when Upscaler is set to DLSS or Auto.':
+    'Seulement quand la mise à l’échelle est sur DLSS ou Auto.',
+  'Open Graphics Settings': 'Ouvrir les réglages graphiques',
+  'Open PC Setup': 'Ouvrir la configuration PC',
+  'Optimizations': 'Optimisations',
+  'Optional': 'Facultatif',
+  'Output display resolution. 3440×1440 and 5120×1440 are presented with LarpCeption\'s own ultrawide output mode; any other size is scaled to the monitor. HUD placement in Picture decides whether the HUD stays centred or reaches the screen edges.':
+    'Résolution de sortie. 3440×1440 et 5120×1440 passent par le mode ultrawide propre à LarpCeption ; toute autre taille est mise à l’échelle de l’écran. Le placement de l’ATH dans Image décide s’il reste centré ou atteint les bords.',
+  'Panel': 'Panneau',
+  'Paper': 'Papier',
+  'Perf': 'Perf',
+  'Performance overlay': 'Superposition des performances',
+  'PgDn': 'Pg. suiv',
+  'PgUp': 'Pg. préc',
+  'Phone': 'Téléphone',
+  'Pick Yasmani.exe in Settings → Game & Paths to enable.':
+    'Choisis Yasmani.exe dans Réglages → Jeu et dossiers pour l’activer.',
+  'PlayStation': 'PlayStation',
+  'Post-upscale sharpening strength (HDR-safe AMD RCAS/CAS for DLSS, built-in RCAS for FSR).':
+    'Force de netteté après mise à l’échelle (RCAS/CAS AMD compatible HDR pour DLSS, RCAS intégré pour FSR).',
+  'Preparing update…': 'Préparation de la mise à jour…',
+  'Preset L · Performance (INT8 2:4)': 'Preset L · Performance (INT8 2:4)',
+  'Preset L · Precision (INT8)': 'Preset L · Précision (INT8)',
+  'Preset M · Performance (INT8 2:4)': 'Preset M · Performance (INT8 2:4)',
+  'Preset M · Precision (INT8)': 'Preset M · Précision (INT8)',
+  'Press Scan to look for saves.': 'Clique sur Analyser pour chercher des sauvegardes.',
+  'PrtSc': 'Impr. écran',
+  'Pure high-contrast B&W': 'Noir et blanc pur à fort contraste',
+  'Puzzle Drag Range': 'Plage de glisser d’énigme',
+  'Puzzle drag': 'Glisser d’énigme',
+  'Q (context)': 'Q (contextuel)',
+  'Quality': 'Qualité',
+  'Quality renders at two thirds of the output size: the usual sweet spot between sharpness and frame rate.':
+    'Qualité rend aux deux tiers de la taille de sortie : le compromis habituel entre netteté et fluidité.',
+  'RTX 20/30 INT8 Acceleration': 'Accélération INT8 RTX 20/30',
+  'RTX 20/30/40 DLSS FG Unlocker': 'Débloqueur DLSS FG RTX 20/30/40',
+  'RTX Ray Reconstruction': 'Reconstruction de rayons RTX',
+  'RTX Upscaling': 'Mise à l’échelle RTX',
+  'Radio / vehicle menu': 'Radio / menu véhicule',
+  'Ray tracing:': 'Ray tracing :',
+  'Reading your display and graphics card…': 'Lecture de l’écran et de la carte graphique…',
+  'Ready': 'Prêt',
+  'Ready / OK': 'Prêt / OK',
+  'Ready · unlocks DLSS Frame Gen (2×–4×) on RTX 20/30/40':
+    'Prêt · débloque la Frame Gen DLSS (2×–4×) sur RTX 20/30/40',
+  'Recommended': 'Recommandé',
+  'Recommended fixes applied.': 'Corrections recommandées appliquées.',
+  'Recommended fixes applied. Restart Windows so the pagefile / GPU scheduling changes take effect.':
+    'Corrections recommandées appliquées. Redémarre Windows pour que le fichier d’échange et la planification GPU prennent effet.',
+  'Recommended settings applied.': 'Réglages recommandés appliqués.',
+  'Reduces input latency, especially helpful with DLSS Frame Generation.':
+    'Réduit la latence d’entrée, surtout utile avec la Frame Gen DLSS.',
+  'Reloaded controls.ini from disk.': 'controls.ini rechargé depuis le disque.',
+  'Reloaded settings.ini from disk.': 'settings.ini rechargé depuis le disque.',
+  'Render at a lower internal resolution and reconstruct cleanly with DLSS, FSR, or XeSS.':
+    'Rend à une résolution interne plus basse et reconstruit proprement avec DLSS, FSR ou XeSS.',
+  'Repair': 'Réparer',
+  'Replaces built-in spatial RT denoisers with NVIDIA DLSS Ray Reconstruction (Preset F). Requires nvngx_dlssd.dll in Runtimes.':
+    'Remplace les débruiteurs RT spatiaux intégrés par la reconstruction de rayons DLSS de NVIDIA (Preset F). Nécessite nvngx_dlssd.dll dans les composants.',
+  'Requires NVIDIA Streamline + MFG-Unlocker runtimes to unlock DLSS Frame Gen on RTX 20/30/40.':
+    'Nécessite les composants NVIDIA Streamline + MFG-Unlocker pour débloquer la Frame Gen DLSS sur RTX 20/30/40.',
+  'Reset Default': 'Valeur par défaut',
+  'Reset Overrides': 'Réinitialiser les remplacements',
+  'Resolution:': 'Résolution :',
+  'Restore': 'Restaurer',
+  'Reverse': 'Inverser',
+  'Reverses which way the scroll wheel cycles the wheel.':
+    'Inverse le sens dans lequel la molette fait défiler la roue.',
+  'Right mouse': 'Souris droite',
+  'Right mouse / Z': 'Souris droite / Z',
+  'Rigid Wall': 'Paroi rigide',
+  'Roll left / right': 'Roulis gauche / droite',
+  'Runtime files': 'Fichiers de composants',
+  'Runtime installation complete.': 'Installation des composants terminée.',
+  'S / Right mouse': 'S / Souris droite',
+  'Saved': 'Enregistré',
+  'Saves': 'Sauvegardes',
+  'Scanning game shader archives (~1–2 min on first pass)…':
+    'Analyse des archives de shaders du jeu (~1–2 min au premier passage)…',
+  'ScrLk': 'Arr. déf.',
+  'Select a folder with LarpCeption saves':
+    'Choisir un dossier contenant des sauvegardes LarpCeption',
+  'Select your LarpCity folder': 'Choisis ton dossier LarpCity',
+  'Set Pagefile to System Managed': 'Fichier d’échange géré par le système',
+  'Set the Data Directory first, that is where the saves go.':
+    'Définis d’abord le dossier de données, c’est là que vont les sauvegardes.',
+  'Setup': 'Configuration',
+  'Setup required': 'Configuration requise',
+  'Shadows & Ray Tracing': 'Ombres et ray tracing',
+  'Shift': 'Maj',
+  'Signed runtimes & MFG-Unlocker': 'Composants signés et MFG-Unlocker',
+  'Slow Walk Scale': 'Échelle de marche lente',
+  'Some fixes ask for administrator approval once.':
+    'Certaines corrections demandent une autorisation administrateur une fois.',
+  'Space': 'Espace',
+  'Space (Num 0)': 'Espace (Num 0)',
+  'Space (X)': 'Espace (X)',
+  'Space (context)': 'Espace (contextuel)',
+  'Starting install…': 'Démarrage de l’installation…',
+  'Starts Yasmani.exe with the game; F4 opens it in game.':
+    'Lance Yasmani.exe avec le jeu ; F4 l’ouvre en jeu.',
+  'Starts each frame as late as the card allows, cutting input latency by 10 to 30 ms for almost no cost.':
+    'Démarre chaque image aussi tard que la carte le permet, réduisant la latence d’entrée de 10 à 30 ms presque gratuites.',
+  'Steer': 'Diriger',
+  'Stick length while the Slow Walk key is held (stock 0.4).':
+    'Course du stick quand la touche Marche lente est maintenue (0,4 d’origine).',
+  'Stop LarpCeption before installing it.': 'Arrête LarpCeption avant de l’installer.',
+  'Stop LarpCeption before updating the launcher.':
+    'Arrête LarpCeption avant de mettre à jour le launcher.',
+  'Streamline and the MFG-Unlocker are installed: 2x doubles the displayed frames on top of DLSS for a small latency cost.':
+    'Streamline et le MFG-Unlocker sont installés : 2x double les images affichées en plus du DLSS pour un léger coût de latence.',
+  'Strong Border': 'Bordure forte',
+  'Subrender workers: 8': 'Workers de sous-rendu : 8',
+  'Subtle Text': 'Texte discret',
+  'Surface': 'Surface',
+  'Surface Hover': 'Surface au survol',
+  'Swaps up and down for mouse look.': 'Inverse le haut et le bas à la souris.',
+  'Synced with settings.ini and the launcher config. Changes save automatically and apply the next time the game starts.':
+    'Synchronisé avec settings.ini et la config du launcher. Les changements sont enregistrés automatiquement et s’appliquent au prochain démarrage du jeu.',
+  'Tab': 'Tab',
+  'Target frame-rate cap. Leave Auto or pick 60 for smooth pacing.':
+    'Plafond d’images. Laisse Auto ou choisis 60 pour un rythme régulier.',
+  'Text': 'Texte',
+  'Texture detail: 2 levels down': 'Détail des textures : 2 niveaux en moins',
+  'Texture detail: Full': 'Détail des textures : complet',
+  'The launcher restarted on the new version.': 'Le launcher a redémarré sur la nouvelle version.',
+  'Throttle': 'Gaz',
+  'Throttle down / descend': 'Gaz - / descendre',
+  'Throttle up / climb': 'Gaz + / monter',
+  'Turn on Frame Generation above to choose DLSS, FSR, or XeSS.':
+    'Active la génération d’images ci-dessus pour choisir DLSS, FSR ou XeSS.',
+  'Turn on Frame Generation above to use MFG-Unlocker.':
+    'Active la génération d’images ci-dessus pour utiliser MFG-Unlocker.',
+  'Turn on Upscaler Sharpening above to choose RCAS or CAS.':
+    'Active la netteté de mise à l’échelle ci-dessus pour choisir RCAS ou CAS.',
+  'Two steps: point LarpCeption at the game and at larp.exe. Everything else is set up for you.':
+    'Deux étapes : indique le jeu et larp.exe à LarpCeption. Le reste est configuré pour toi.',
+  'Ultra': 'Ultra',
+  'Ultra Perf': 'Ultra perf',
+  'Ultra Quality (Experimental)': 'Ultra qualité (expérimental)',
+  'Ultrawide: On': 'Ultrawide : activé',
+  'Universal FSR': 'FSR universel',
+  'Updating the launcher…': 'Mise à jour du launcher…',
+  'Upscaler Mode (Native is Series X only)':
+    'Mode de mise à l’échelle (Natif réservé à la Series X)',
+  'Upscaler mode: Quality': 'Mode de mise à l’échelle : Qualité',
+  'Upscaler: DLSS': 'Mise à l’échelle : DLSS',
+  'Upscaler: FSR': 'Mise à l’échelle : FSR',
+  'Upscaler: XeSS': 'Mise à l’échelle : XeSS',
+  'VSync: Off (VRR)': 'VSync : désactivé (VRR)',
+  'Vehicle Camera Auto-Center': 'Recentrage caméra véhicule',
+  'Verified': 'Vérifié',
+  'Verified and imported runtime files.': 'Composants vérifiés et importés.',
+  'Verifying local runtime SHA-256 digests…':
+    'Vérification des empreintes SHA-256 des composants locaux…',
+  'Vibration (PS5)': 'Vibration (PS5)',
+  'View': 'Vue',
+  'Wait for runtime installation to finish before installing LarpCeption.':
+    'Attends la fin de l’installation des composants avant d’installer LarpCeption.',
+  'Warm editorial white': 'Blanc éditorial chaud',
+  'Water & Reflections': 'Eau et reflets',
+  'Which Xbox the game runs as. Series S asks less of the GPU.':
+    'Quelle Xbox le jeu simule. La Series S demande moins au GPU.',
+  'Window & Input': 'Fenêtre et entrées',
+  'World, Vehicles & Peds': 'Monde, véhicules et piétons',
+  'Xbox': 'Xbox',
+  'Yasmani menu': 'Menu Yasmani',
+  'Yaw left / right': 'Lacet gauche / droite',
+  'Your NVIDIA card runs DLSS: the same picture at a lower internal resolution, usually 25 to 45% more frames.':
+    'Ta carte NVIDIA fait tourner DLSS : la même image à une résolution interne plus basse, souvent 25 à 45 % d’images en plus.',
+  'Zinc': 'Zinc',
+  'asks for admin': 'demande l’admin',
+  'close browsers and overlays (Discord, GeForce Experience, RivaTuner)':
+    'ferme les navigateurs et les overlays (Discord, GeForce Experience, RivaTuner)',
+  'engine performance tuning': 'réglage des performances du moteur',
+  'fix is': 'la correction est',
+  'fixes are': 'les corrections sont',
+  'lower Texture Detail (-1 or -2)': 'baisse le détail des textures (-1 ou -2)',
+  'lower Upscaler Mode to Balanced or Performance':
+    'passe la mise à l’échelle en Équilibré ou Performance',
+  'needs a restart': 'nécessite un redémarrage',
+  'no LarpCeption release for this PC': 'aucune version de LarpCeption pour ce PC',
+  'overrides entitlements mfg unlocker': 'remplace les droits mfg unlocker',
+  'runtime folder': 'dossier des composants',
+  's own release, checked beside LarpCeption': 'sa propre version, vérifiée à côté de LarpCeption',
+  's own traditional action-game keys, with no key bound twice. Modern PC keeps the engine':
+    'ses propres touches d’action classiques, sans touche assignée deux fois. PC moderne garde celles du moteur',
+  'screen edges': 'bords de l’écran',
+  'shader replacements folder override': 'dossier de remplacement des shaders forcé',
+  'this PC': 'ce PC',
+  'try Frame Generation Off': 'essaie en désactivant la génération d’images',
+  'try Series S profile to cut VRAM usage': 'essaie le profil Series S pour réduire la VRAM',
+  'ultra performance': 'ultra performance',
+  'ultra quality': 'ultra qualité',
+  'unknown date': 'date inconnue',
+  'untested engine graphics': 'graphismes du moteur non testés',
+  '(Pause → Settings → Controls). The launcher maps your keys onto that scheme, so the on-screen prompts and the actual effects match.':
+    '(Pause → Réglages → Commandes). Le launcher mappe tes touches sur ce schéma, pour que les prompts à l’écran et les effets réels concordent.',
+  'Back to the recommended Classic PC layout': 'Revenir à la disposition PC classique recommandée',
+  'Both layers run at once in Auto: the keyboard/mouse bindings above and the controller\'s own scheme. The engine reads PlayStation pads straight from HID, so no Steam Input or DS4Windows remapper is needed.':
+    'Les deux couches tournent ensemble en Auto : les touches clavier/souris ci-dessus et le schéma propre à la manette. Le moteur lit les manettes PlayStation directement en HID, sans Steam Input ni DS4Windows.',
+  'Classic PC is the recommended layout: the engine\'s own traditional action-game keys, with no key bound twice. Modern PC keeps the engine\'s stock defaults. AZERTY (ZQSD) is that same Classic PC layout written with French key caps, so forward stays under the same finger — the launcher picks it by itself on a French keyboard. Editing any key turns the profile into Custom.':
+    'PC classique est la disposition recommandée : les touches d’action classiques du moteur, sans touche assignée deux fois. PC moderne garde les valeurs d’origine du moteur. AZERTY (ZQSD) est cette même disposition PC classique écrite avec les touches françaises, pour que l’avant reste sous le même doigt — le launcher la choisit seul sur un clavier français. Modifier une touche fait passer le profil en Personnalisé.',
+  'Click any binding to rebind with keyboard, mouse buttons (LMB–MB5), or scroll wheel. Esc cancels capture. Keys are stored as the character your layout types, so AZERTY, QWERTZ and Dvorak all work.':
+    'Clique sur une touche pour la réassigner au clavier, aux boutons de la souris (clic gauche–MB5) ou à la molette. Échap annule la capture. Les touches sont stockées comme le caractère que tape ta disposition, donc AZERTY, QWERTZ et Dvorak fonctionnent.',
+  'Controllers — Keyboard, Mouse, PS5 & PS4': 'Manettes — clavier, souris, PS5 et PS4',
+  'Controllers — Keyboard, Mouse, PS5 &amp; PS4': 'Manettes — clavier, souris, PS5 et PS4',
+  'DualSense: adaptive L2/R2 triggers, haptic feedback over USB, light bar, PS5 rumble curve. DualShock 4: rumble and light bar only — it has no adaptive trigger motors, so the trigger rows above do nothing on it. Everything here applies on the next launch.':
+    'DualSense : gâchettes L2/R2 adaptatives, retour haptique en USB, barre lumineuse, courbe de vibration PS5. DualShock 4 : vibration et barre lumineuse seulement — pas de moteurs de gâchette, donc les lignes de gâchette ci-dessus ne font rien dessus. Tout ceci s’applique au prochain lancement.',
+  'Mouse & Aim': 'Souris et visée',
+  'Mouse &amp; Aim': 'Souris et visée',
+  'Vehicle & Aircraft': 'Véhicules et aéronefs',
+  'Vehicle &amp; Aircraft': 'Véhicules et aéronefs',
+  ' first, never deleted.': ' avant tout, jamais supprimées.',
+  'Every LarpCeption or LarpCity build on this PC: AppData, Documents, Desktop, Downloads, and the folder you pick. Importing copies the saves here; your current ones are moved to':
+    'Chaque installation LarpCeption ou LarpCity de ce PC : AppData, Documents, Bureau, Téléchargements et le dossier que tu choisis. L’importation copie les sauvegardes ici ; les tiennes sont d’abord déplacées dans',
+  'Import this one': 'Importer celui-ci',
+  '{0} MB in total': '{0} MB au total',
+  '{0} folders · {1} slots': '{0} dossiers · {1} emplacements',
+  '{0} save': '{0} sauvegarde',
+  '{0} save · {1} profile · {2} MB · newest {3}':
+    '{0} sauvegarde · {1} profil · {2} MB · plus récente {3}',
+  '{0} save · {1} profiles · {2} MB · newest {3}':
+    '{0} sauvegarde · {1} profils · {2} MB · plus récente {3}',
+  '{0} saves': '{0} sauvegardes',
+  '{0} saves · {1} profile · {2} MB · newest {3}':
+    '{0} sauvegardes · {1} profil · {2} MB · plus récente {3}',
+  '{0} saves · {1} profiles · {2} MB · newest {3}':
+    '{0} sauvegardes · {1} profils · {2} MB · plus récente {3}',
+  'Copy the runtime folder path': 'Copier le chemin du dossier du composant',
+  'DLSS Ray Reconstruction denoiser (nvngx_dlssd.dll) for GeForce RTX.':
+    'Débruitage par reconstruction de rayons DLSS (nvngx_dlssd.dll) pour GeForce RTX.',
+  'DLSS upscaling for GeForce RTX.': 'Mise à l’échelle DLSS pour GeForce RTX.',
+  'FSR upscaling and universal 2× frame generation for any Direct3D 12 GPU.':
+    'Mise à l’échelle FSR et génération d’images 2× universelle pour tout GPU Direct3D 12.',
+  'Hardware INT8 Tensor Core acceleration for DLSS SR & Ray Reconstruction on GeForce RTX 20/30 (sdli1995/dlssg_for_sm86).':
+    'Accélération matérielle INT8 des Tensor Cores pour DLSS SR et la reconstruction de rayons sur GeForce RTX 20/30 (sdli1995/dlssg_for_sm86).',
+  'Microsoft’s Direct3D 12 runtime.': 'Le runtime Direct3D 12 de Microsoft.',
+  'Native DLSS frame generation and Reflex (RTX 40/50 native; RTX 20/30 with MFG-Unlocker).':
+    'Génération d’images DLSS native et Reflex (native sur RTX 40/50 ; RTX 20/30 avec MFG-Unlocker).',
+  'Open folder': 'Ouvrir le dossier',
+  'Unlocks native Streamline DLSS Frame Generation (2×–4×) on GeForce RTX 20/30/40 series (dashdogy/MFG-Unlocker).':
+    'Débloque la génération d’images DLSS Streamline native (2×–4×) sur GeForce RTX 20/30/40 (dashdogy/MFG-Unlocker).',
+  'Verified Runtimes & MFG-Unlocker': 'Composants vérifiés et MFG-Unlocker',
+  'Window and controller support.': 'Prise en charge des fenêtres et des manettes.',
+  'XeSS Super Resolution and Frame Generation + XeLL (2× on NVIDIA/AMD, 2×–4× on Intel Arc).':
+    'XeSS Super Resolution et génération d’images + XeLL (2× sur NVIDIA/AMD, 2×–4× sur Intel Arc).',
+  '{0} Verified': '{0} vérifiés',
+  'Clear console': 'Effacer la console',
+  'Console output': 'Sortie de la console',
+  'No output yet. Launch the game or prepare shaders to stream live logs.':
+    'Aucune sortie pour l’instant. Lance le jeu ou prépare les shaders pour voir les logs en direct.',
+  'Open log folder': 'Ouvrir le dossier des logs',
+  '{0} lines captured': '{0} lignes capturées',
+  'Apply NVIDIA profile': 'Appliquer le profil NVIDIA',
+  'Apply recommended': 'Appliquer la recommandation',
+  'Clean ({0} LarpCeption shader files, no foreign shader packs).':
+    'Propre ({0} shaders LarpCeption, aucun pack étranger).',
+  'Controller remappers': 'Remappeurs de manettes',
+  'Could not be checked.': 'N’a pas pu être vérifié.',
+  'Could not be read.': 'N’a pas pu être lu.',
+  'Custom and small (up to {0} GB; commit limit ~{1} GB). The game and shader compiler can crash with os error 1455 / 0xC0000409 when commit runs out.':
+    'Personnalisé et petit (jusqu’à {0} GB ; limite de validation ~{1} GB). Le jeu et le compilateur de shaders peuvent planter avec l’erreur 1455 / 0xC0000409 quand la mémoire validée manque.',
+  'Custom, up to {0} GB.': 'Personnalisé, jusqu’à {0} GB.',
+  'Found {0} foreign file(s) in shader-replace (Victory / ReVictory shader pack detected via .shader-pack-version). Foreign shader packs use a different layout and cause missing pipelines / a black 3D world.':
+    '{0} fichiers étrangers dans shader-replace (pack Victory / ReVictory détecté via .shader-pack-version). Ces packs utilisent une autre disposition et provoquent des pipelines manquants / un monde 3D noir.',
+  'Found {0} unrecognized extra file(s) in shader-replace. Clean them so only LarpCeption\'s shipped shaders remain.':
+    '{0} fichiers en trop non reconnus dans shader-replace. Nettoie-les pour ne garder que les shaders fournis par LarpCeption.',
+  'Found {0} unrecognized file(s) in shader-replace ({1} foreign .dxil). Mixing shader packs from other forks (Victory, LarpCity, etc.) causes missing pipelines and a black 3D world.':
+    '{0} fichiers non reconnus dans shader-replace ({1} .dxil étrangers). Mélanger des packs d’autres forks (Victory, LarpCity, etc.) provoque des pipelines manquants et un monde 3D noir.',
+  'GPU used by larp.exe': 'GPU utilisé par larp.exe',
+  'Game files': 'Fichiers du jeu',
+  'Graphics card': 'Carte graphique',
+  'Hardware-accelerated GPU scheduling': 'Planification GPU accélérée par le matériel',
+  'Matches the recommendation for {0} GB: {1}.': 'Correspond à la recommandation pour {0} GB : {1}.',
+  'Memory and disk': 'Mémoire et disque',
+  'Missing shader-replace folder next to larp.exe. Extract the full LarpCeption-win64.zip archive (including shader-replace) into one folder.':
+    'Dossier shader-replace absent à côté de larp.exe. Extrais l’archive complète LarpCeption-win64.zip (shader-replace inclus) dans un seul dossier.',
+  'Missing: {0}': 'Manquants : {0}',
+  'NVIDIA driver': 'Pilote NVIDIA',
+  'NVIDIA shader cache profile': 'Profil de cache de shaders NVIDIA',
+  'None running. If buttons still feel swapped, turn off Steam Input for LarpCeption (when added to Steam) and the controller\'s own remap app (e.g. SCUF).':
+    'Aucun en cours. Si les boutons semblent inversés, désactive Steam Input pour LarpCeption (une fois ajouté à Steam) et l’application de remap de la manette (SCUF, par exemple).',
+  'Nothing changes until you press a button.':
+    'Rien ne change tant que tu n’as pas cliqué sur un bouton.',
+  'Off: DLSS Frame Generation cannot run without it.':
+    'Désactivée : la Frame Gen DLSS ne peut pas fonctionner sans elle.',
+  'On (needed for DLSS Frame Generation).': 'Activée (nécessaire à la Frame Gen DLSS).',
+  'Only {0} GB free on the shader cache drive: keep at least 20 GB free.':
+    'Seulement {0} GB libres sur le disque du cache de shaders : garde au moins 20 GB libres.',
+  'Overlays': 'Overlays',
+  'Recommended for {0} GB: {1}.': 'Recommandé pour {0} GB : {1}.',
+  'Remove foreign shaders': 'Supprimer les shaders étrangers',
+  'Set to High performance.': 'Réglée sur Hautes performances.',
+  'Set to System Managed': 'Fichier d’échange géré par le système',
+  'Settings for your VRAM': 'Réglages pour ta VRAM',
+  'Shader replacements': 'Remplacements de shaders',
+  'Starting PowerShell': 'Démarrage de PowerShell',
+  'System managed, but only {0} GB free on {1} — Windows needs ~20 GB free to grow the pagefile or the game can crash with os error 1455.':
+    'Géré par le système, mais seulement {0} GB libres sur {1} — Windows a besoin d’environ 20 GB libres pour étendre le fichier d’échange, sinon le jeu peut planter avec l’erreur 1455.',
+  'System managed: Windows grows it when the game needs more memory.':
+    'Géré par le système : Windows l’étend quand le jeu a besoin de plus de mémoire.',
+  'The change was not made (administrator approval canceled or failed).':
+    'Le changement n’a pas été fait (autorisation administrateur annulée ou échouée).',
+  'The driver\'s shader heap is at its default 512 MB: 8 GB cards can hit 0x887A0005 device resets.':
+    'Le tas de shaders du pilote est à sa valeur par défaut de 512 MB : les cartes 8 GB peuvent subir des resets 0x887A0005.',
+  'The driver\'s shader heap is raised for larp.exe (fewer 0x887A0005 device resets).':
+    'Le tas de shaders du pilote est augmenté pour larp.exe (moins de resets de périphérique 0x887A0005).',
+  'The files the game checks at start are there.':
+    'Les fichiers vérifiés par le jeu au démarrage sont présents.',
+  'The shader-replace folder has no LarpCeption shader files. Re-extract shader-replace from LarpCeption-win64.zip.':
+    'Le dossier shader-replace ne contient aucun shader LarpCeption. Ré-extrais shader-replace depuis LarpCeption-win64.zip.',
+  'This PC has more than one GPU. Windows may run the game on the integrated one (very slow, or 0xC0000409 crashes).':
+    'Ce PC a plus d’un GPU. Windows peut lancer le jeu sur le GPU intégré (très lent, ou plantages 0xC0000409).',
+  'Turn on': 'Activer',
+  'Turned off. The game needs one: crashes with os error 1455 are likely.':
+    'Désactivé. Le jeu en a besoin : des plantages en erreur 1455 sont probables.',
+  'Use High performance GPU': 'Utiliser le GPU hautes performances',
+  'Version {0}.': 'Version {0}.',
+  'Windows pagefile': 'Fichier d’échange Windows',
+  '{0} GB RAM.': '{0} GB de RAM.',
+  '{0} GB RAM: 16 GB or more is needed; keep the pagefile System Managed and close other apps.':
+    '{0} GB de RAM : il en faut 16 GB ou plus ; garde le fichier d’échange géré par le système et ferme les autres applications.',
+  '{0} GB free on the shader cache drive.': '{0} GB libres sur le disque du cache de shaders.',
+  '{0} running: it can swap triggers and bumpers or send each button twice. Close it while playing (LarpCeption reads Xbox, PlayStation and most pads directly).':
+    '{0} en cours : il peut inverser gâchettes et boutons ou envoyer chaque bouton deux fois. Ferme-le pendant le jeu (LarpCeption lit directement les manettes Xbox, PlayStation et la plupart des autres).',
+  '{0} running: its overlay can crash Frame Generation or cost frames. Close it if you have problems.':
+    '{0} en cours : son overlay peut faire planter la génération d’images ou coûter des FPS. Ferme-le en cas de problème.',
+  'A 60 Hz panel gains nothing from generated frames; it only adds latency.':
+    'Un écran 60 Hz ne gagne rien à générer des images ; cela ne fait qu’ajouter de la latence.',
+  'A {0} Hz panel is worth chasing; {1} keeps the picture smooth without touching the game\'s real frame rate.':
+    'Un écran {0} Hz mérite d’être suivi ; {1} garde l’image fluide sans toucher à la fréquence réelle du jeu.',
+  'AMD card: FSR is what the layer accelerates best on this hardware.':
+    'Carte AMD : FSR est ce que la couche accélère le mieux sur ce matériel.',
+  'Apply default': 'Appliquer par défaut',
+  'Apply off': 'Appliquer désactivé',
+  'At {0} {1} {2} card does not have the headroom to keep ray tracing smooth.':
+    'En {0}, cette carte n’a pas la marge pour garder le ray tracing fluide.',
+  'Cuts the delay between the pad and what you see, with no cost on the card.':
+    'Réduit le délai entre la manette et ce que tu vois, sans coût pour la carte.',
+  'Intel card: XeSS runs on its own matrix units.':
+    'Carte Intel : XeSS tourne sur ses propres unités matricielles.',
+  'NVIDIA {0}: DLSS is the one with the best picture per frame here.':
+    'NVIDIA {0} : DLSS offre ici la meilleure image par image.',
+  'The card has the headroom, so the title can render at full size.':
+    'La carte a la marge, le jeu peut donc rendre en pleine taille.',
+  'The card is short on headroom at this resolution; FSR buys the frames back.':
+    'La carte manque de marge à cette résolution ; FSR récupère les images.',
+  'The frame stays inside a 7 ms budget, so holding clocks high pays for itself.':
+    'L’image reste dans un budget de 7 ms, donc maintenir les fréquences hautes est rentable.',
+  'This card would lose more in input latency than it gains in smoothness.':
+    'Cette carte perdrait plus en latence d’entrée qu’elle ne gagnerait en fluidité.',
+  'Your monitor runs {0} at {1} Hz; the game should match it.':
+    'Ton écran tourne en {0} à {1} Hz ; le jeu devrait suivre.',
+  'Your monitor\'s current mode could not be read.':
+    'Le mode actuel de ton écran n’a pas pu être lu.',
+  'Your panel refreshes at {0} Hz; a cap it can hold steadies the frame time.':
+    'Ton écran rafraîchit à {0} Hz ; un plafond qu’il tient stabilise le temps d’image.',
+  'Your settings already match what this machine can do.':
+    'Tes réglages correspondent déjà à ce que cette machine peut faire.',
+  'entry mid': 'milieu d’entrée de gamme',
+  'high end': 'haut de gamme',
+  'upper mid': 'milieu-haut de gamme',
+  '{0} GB at {1}: each level down takes about three quarters off the nearest textures\' memory.':
+    '{0} GB en {1} : chaque niveau en moins retire environ trois quarts de la mémoire des textures les plus proches.',
+  '{0} GB of VRAM covers the nearest textures at this resolution.':
+    '{0} GB de VRAM suffisent pour les textures les plus proches à cette résolution.',
+  '{0} change left to match your hardware.':
+    '{0} changement restant pour correspondre à ton matériel.',
+  '{0} changes left to match your hardware.':
+    '{0} changements restants pour correspondre à ton matériel.',
+  '{0} changes would give this card more of its headroom back.':
+    '{0} changements rendraient de la marge à cette carte.',
+  '{0} plus {1} GB has the space for the ray-traced passes here.':
+    '{0} plus {1} GB ont la place pour les passes de ray tracing ici.',
+  '{0} settings are fighting your {1} setup.':
+    '{0} réglages se battent contre ta configuration {1}.',
+  '{0} with {1} GB of VRAM has the room for Series X\'s higher presets.':
+    '{0} avec {1} GB de VRAM a la place pour les préréglages plus élevés de la Series X.',
+  '{0} with {1} GB: Series S asks less of the card, which keeps {2} fps steadier.':
+    '{0} avec {1} GB : la Series S demande moins à la carte, ce qui rend {2} fps plus régulier.',
+  '{0} · newest {1}': '{0} · plus récente {1}',
+  '{0} · {1}/100': '{0} · {1}/100',
+  'entry class card · score {0}/100': 'carte entrée de gamme · score {0}/100',
+  'entry mid class card · score {0}/100': 'carte milieu d’entrée de gamme · score {0}/100',
+  'high end class card · score {0}/100': 'carte haut de gamme · score {0}/100',
+  'mid class card · score {0}/100': 'carte milieu de gamme · score {0}/100',
+  'upper mid class card · score {0}/100': 'carte milieu-haut de gamme · score {0}/100',
+  '{0} class card · score {1}/100': 'carte {0} · score {1}/100',
+  'A second key that also sends the X button (melee). Unbound by default.':
+    'Une seconde touche qui envoie aussi le bouton X (mêlée). Non assignée par défaut.',
+  'Backs out of a menu or cancels the current action. Shares the B button.':
+    'Sort d’un menu ou annule l’action en cours. Partage le bouton B.',
+  'Cancel / Back (B)': 'Annuler / Retour (B)',
+  'Checking…': 'Vérification…',
+  'Classic PC is the recommended layout: it maps traditional PC keys onto the game\'s Default pad scheme so every key does what its name says — Space jumps, Shift runs, Ctrl crouches. Modern PC keeps the engine\'s stock defaults, where the ini names follow the Xbox buttons instead, so Shift lands on A (the jump button) and Space lands on X (melee). AZERTY (ZQSD) is the Classic PC layout written with French key caps, so forward stays under the same finger — the launcher picks it by itself on a French keyboard. Editing any key turns the profile into Custom.':
+    'Classic PC est la disposition recommandée : elle pose les touches PC classiques sur le schéma de manette par défaut du jeu, donc chaque touche fait ce que son nom annonce — Espace saute, Maj court, Ctrl s’accroupit. Modern PC garde les valeurs d’origine du moteur, où les noms de l’ini suivent les boutons Xbox : Maj tombe donc sur A (le saut) et Espace sur X (la mêlée). AZERTY (ZQSD) est cette même disposition Classic PC écrite avec des touches françaises, pour que l’avant reste sous le même doigt — le launcher la choisit tout seul sur un clavier français. Modifier une touche transforme le profil en Personnalisé.',
+  'Confirm / Accept (A)': 'Confirmer / Valider (A)',
+  'Context Interact (D-pad Right)': 'Interaction contextuelle (croix vers la droite)',
+  'Cover / Vehicle Fire (RB)': 'Couverture / Tir depuis véhicule (RB)',
+  'Crouch / Reload / Back (B)': 'Accroupi / Recharger / Retour (B)',
+  'Everything is up to date: Launcher v{0}, {1}.': 'Tout est à jour : launcher v{0}, {1}.',
+  'Extra Melee Key (X)': 'Touche de mêlée en plus (X)',
+  'Focus / Special Ability (LS+RS)': 'Concentration / Capacité spéciale (LS+RS)',
+  'Handbrake (A, Keyboard Driving)': 'Frein à main (A, conduite clavier)',
+  'Install LarpCeption v{0}': 'Installer LarpCeption v{0}',
+  'Intel 11th Gen+ (Rocket Lake and newer)':
+    'Intel 11e gén. et plus récent (Rocket Lake et suivants)',
+  'Interact / Enter–Exit Vehicle (Y)': 'Interagir / Entrer–Sortir du véhicule (Y)',
+  'Jump / Climb / Boat Jump (A)': 'Saut / Escalade / Saut de bateau (A)',
+  'LarpCeption Launcher v{0} is available (you have v{1})':
+    'Le launcher LarpCeption v{0} est disponible (tu as la v{1})',
+  'LarpCeption Launcher v{0} is available (you have v{1}) — click to check, then install':
+    'Le launcher LarpCeption v{0} est disponible (tu as la v{1}) — clique pour vérifier, puis installer',
+  'LarpCeption v{0} ({1}) is available — click to install':
+    'LarpCeption v{0} ({1}) est disponible — clique pour installer',
+  'LarpCeption v{0} installed ({1}).': 'LarpCeption v{0} installé ({1}).',
+  'LarpCeption v{0} is available': 'LarpCeption v{0} est disponible',
+  'Launcher update{0}{1} · you have v{2}': 'Mise à jour du launcher{0}{1} · tu as la v{2}',
+  'Launcher v{0} is available': 'Le launcher v{0} est disponible',
+  'Launcher v{0} — check for a new launcher and LarpCeption release (GitHub)':
+    'Launcher v{0} — vérifie un nouveau launcher et une nouvelle version de LarpCeption (GitHub)',
+  'Left stick click in this title: holds the run on foot, sounds the horn at the wheel, works the landing gear in an aircraft. The ini calls it `crouch` — Shift in the Classic PC layout.':
+    'Clic du stick gauche dans ce jeu : maintient la course à pied, klaxonne au volant, sort et rentre le train d’atterrissage en avion. L’ini l’appelle `crouch` — Maj dans la disposition Classic PC.',
+  'Look Behind (RS)': 'Regarder derrière (RS)',
+  'Melee / Switch Weapon (X)': 'Mêlée / Changer d’arme (X)',
+  'Sprint / Run (L3)': 'Sprint / Course (L3)',
+  'The D-pad Right context action: pick up, talk, open, use. `enter_vehicle` already covers it in the Classic PC layout.':
+    'L’action contextuelle de la croix droite : ramasser, parler, ouvrir, utiliser. `enter_vehicle` la couvre déjà dans la disposition Classic PC.',
+  'The game\'s jump, on Xbox A: jumps and climbs on foot, hops waves in a boat. The ini calls it `sprint` because the name follows the button, not the effect — Space in the Classic PC layout.':
+    'Le saut du jeu, sur A Xbox : saute et escalade à pied, passe les vagues en bateau. L’ini l’appelle `sprint` parce que le nom suit le bouton, pas l’effet — Espace dans la disposition Classic PC.',
+  'The handbrake at the wheel under Keyboard Driving, on the same A button as Jump. Space in the Classic PC layout.':
+    'Le frein à main au volant avec la conduite clavier, sur le même bouton A que le saut. Espace dans la disposition Classic PC.',
+  'The ini names follow the pad buttons (A, X, B, L3), not the action — each row below says what its button really does in this game':
+    'Les noms de l’ini suivent les boutons (A, X, B, L3), pas l’action — chaque ligne dit ce que son bouton fait vraiment dans ce jeu',
+  'The new launcher restarts itself. You are on v{0}.':
+    'Le nouveau launcher redémarre tout seul. Tu es sur la v{0}.',
+  'Validates a prompt or a menu entry. Shares the A button with Jump.':
+    'Valide une invitation ou une entrée de menu. Partage le bouton A avec le saut.',
+  'Weapon Wheel (LB)': 'Roue des armes (LB)',
+  'Xbox B in this title: crouches and sneaks on foot, reloads a weapon, backs out of a menu. Ctrl in the Classic PC layout.':
+    'B Xbox dans ce jeu : s’accroupit et avance discrètement à pied, recharge une arme, sort d’un menu. Ctrl dans la disposition Classic PC.',
+  'Xbox X in this title: punches unarmed and switches weapon in a car. The ini name follows the button — Mouse3 / B in the Classic PC layout.':
+    'X Xbox dans ce jeu : frappe à mains nues et change d’arme en voiture. Le nom de l’ini suit le bouton — Mouse3 / B dans la disposition Classic PC.',
+  'Xbox Y: gets in, hijacks or gets out of a car or boat, and takes the context action. F in the Classic PC layout.':
+    'Y Xbox : monte, détourne ou sort d’une voiture ou d’un bateau, et prend l’action contextuelle. F dans la disposition Classic PC.',
+  '{0} · for {1}': '{0} · pour {1}',
+  'Checking the newest DLSS5 One-Click release…':
+    'Vérification de la dernière version de DLSS5 One-Click…',
+  'DLSS 5 — Neural Rendering': 'DLSS 5 — Rendu neuronal',
+  'DLSS5 One-Click is fetched, checked against its SHA-256, then opened.':
+    'DLSS5 One-Click est récupéré, vérifié par son SHA-256, puis ouvert.',
+  'In its window: Add a folder, pick the game folder, then Install.':
+    'Dans sa fenêtre : Add a folder, choisis le dossier du jeu, puis Install.',
+  'DLSS5 One-Click {0} downloaded and opened.': 'DLSS5 One-Click {0} téléchargé et ouvert.',
+  'DLSS5 One-Click {0} opened.': 'DLSS5 One-Click {0} ouvert.',
+  'Download and open': 'Télécharger et ouvrir',
+  'Open DLSS 5': 'Ouvrir DLSS 5',
+  'Unavailable: {0}': 'Indisponible : {0}',
+  'v{0} is downloaded{1}{2} · open it, Add a folder, then Install.':
+    'v{0} est téléchargé{1}{2} · ouvre-le, Add a folder, puis Install.',
+  'v{0} will be downloaded{1}{2}, verified, then opened.':
+    'v{0} sera téléchargé{1}{2}, vérifié, puis ouvert.',
+  'DLSS 5 replaces the upscaler with the leaked neural build: ReShade plus the RenoDX DLSS 5 add-on, set up by DLSS5 One-Click (faisalkindi). The launcher fetches that tool, checks its SHA-256 and opens it — in its window use Add a folder, pick the game folder, then Install. F6 toggles neural rendering in game. Needs an RTX card; the game\'s own DLSS is optional.':
+    'DLSS 5 remplace l’upscaler par la version neuronale (leak) : ReShade et l’add-on RenoDX DLSS 5, installés par DLSS5 One-Click (faisalkindi). Le launcher récupère cet outil, vérifie son SHA-256 et l’ouvre — dans sa fenêtre, Add a folder, choisis le dossier du jeu, puis Install. F6 active ou coupe le rendu neuronal en jeu. Il faut une carte RTX ; le DLSS du jeu est optionnel.',
+  'GitHub\'s rate limit is reached; try again in a few minutes.':
+    'La limite de requêtes GitHub est atteinte ; réessaie dans quelques minutes.',
 }

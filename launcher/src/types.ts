@@ -107,7 +107,7 @@ export interface UpdateInfo {
   assetUrl: string | null
   assetSize: number | null
   assetSha256: string | null
-  build: 'avx2' | 'znver4'
+  build: 'intel' | 'amdZen3' | 'amdZen4'
   buildLabel: string
   cpu: string
   installedVersion: string | null
@@ -123,6 +123,17 @@ export interface LauncherUpdate {
   assetUrl: string | null
   assetSize: number | null
   assetSha256: string | null
+  problem: string | null
+}
+
+export interface Dlss5Info {
+  latestVersion: string
+  assetUrl: string | null
+  assetSize: number | null
+  assetSha256: string | null
+  toolPath: string
+  toolVersion: string | null
+  toolReady: boolean
   problem: string | null
 }
 
