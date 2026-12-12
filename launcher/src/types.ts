@@ -54,6 +54,7 @@ export interface LaunchOptions {
   weatherFix: boolean
   controls: string
   prompts: string
+  padSource: string
   dsTriggers: boolean
   dsTriggerRumble: string
   dsLightbar: string

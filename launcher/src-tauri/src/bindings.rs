@@ -18,6 +18,11 @@ use serde::{Deserialize, Serialize};
 use crate::settings;
 
 /// Every action the engine binds, in the order the editor groups them.
+///
+/// This is the engine's own list (`CONTROLS` in `gameinput/mouse.rs`, plus the
+/// extra names it reads: `confirm`, `cancel`, `pause`, `map`, `melee`,
+/// `handbrake`, `right_stick_mouse`). An action missing here would be dropped
+/// on the next save, so the list is kept complete rather than convenient.
 pub const ACTION_KEYS: &[&str] = &[
     // Movement
     "move_up",
@@ -53,10 +58,12 @@ pub const ACTION_KEYS: &[&str] = &[
     "dpad_left",
     "dpad_right",
     // Vehicle extras (cars, boats, bikes)
+    "handbrake",
     "horn",
     "radio_wheel",
     "headlights",
-    // Puzzle drag
+    // Mouse-driven sticks
+    "right_stick_mouse",
     "left_stick_drag",
     "right_stick_drag",
     // Aircraft
@@ -72,71 +79,123 @@ pub const ACTION_KEYS: &[&str] = &[
     "flight_gear",
 ];
 
-/// The stock PC layout: what the engine uses without a `controls.ini`.
-pub fn modern_layout() -> BTreeMap<String, Vec<String>> {
-    let mut keys: BTreeMap<String, Vec<String>> = ACTION_KEYS
+/// Every action unbound, so a table below only spells out what it binds.
+fn empty_layout() -> BTreeMap<String, Vec<String>> {
+    ACTION_KEYS
         .iter()
         .map(|&action| (action.to_owned(), Vec::new()))
-        .collect();
-    for (action, list) in [
-        ("move_up", &["W"][..]),
-        ("move_down", &["S"][..]),
-        ("move_left", &["A"][..]),
-        ("move_right", &["D"][..]),
-        ("sprint", &["SHIFT"][..]),
-        ("confirm", &["ENTER"][..]),
-        ("jump", &["SPACE"][..]),
-        ("reload", &["R"][..]),
-        ("cancel", &["BACKSPACE"][..]),
-        ("enter_vehicle", &["F"][..]),
-        ("interact", &["E"][..]),
-        ("weapon_wheel", &["TAB"][..]),
-        ("cover", &["Q"][..]),
-        ("crouch", &["CTRL"][..]),
-        ("look_behind", &["C"][..]),
-        ("focus", &["CAPSLOCK"][..]),
-        ("view", &["V"][..]),
-        ("menu", &["ESC"][..]),
-        ("pause", &["P"][..]),
-        ("map", &["M"][..]),
-        ("aim_key", &["Z"][..]),
-        ("shoot_key", &["X"][..]),
-        ("dpad_up", &["UP"][..]),
-        ("dpad_down", &["DOWN"][..]),
-        ("dpad_left", &["LEFT"][..]),
-        ("dpad_right", &["RIGHT"][..]),
-    ] {
+        .collect()
+}
+
+fn with(mut keys: BTreeMap<String, Vec<String>>, table: &[(&str, &[&str])]) -> BTreeMap<String, Vec<String>> {
+    for &(action, list) in table {
         keys.insert(action.to_owned(), list.iter().map(|k| (*k).to_owned()).collect());
     }
     keys
 }
 
-/// The Classic PC layout: traditional action-game keys laid over the title's
-/// Default pad scheme, plus the vehicle, puzzle-drag, and pilot-seat keys.
+/// The stock PC layout: the engine's own built-in defaults (`build_bindings` in
+/// `gameinput/mouse.rs`), written out.
+///
+/// These are the keys the game already answers without a `controls.ini`, which
+/// is why every value here is also the engine's default for that name: a file
+/// spelling them out and a file saying `profile = modern` bind the same thing.
+pub fn modern_layout() -> BTreeMap<String, Vec<String>> {
+    with(
+        empty_layout(),
+        &[
+            ("move_up", &["W"][..]),
+            ("move_down", &["S"][..]),
+            ("move_left", &["A"][..]),
+            ("move_right", &["D"][..]),
+            ("sprint", &["SHIFT"][..]),
+            ("confirm", &["ENTER"][..]),
+            ("jump", &["SPACE"][..]),
+            ("reload", &["R"][..]),
+            ("cancel", &["BACKSPACE"][..]),
+            ("enter_vehicle", &["F"][..]),
+            ("interact", &["E"][..]),
+            ("weapon_wheel", &["TAB"][..]),
+            ("cover", &["Q"][..]),
+            ("crouch", &["CTRL"][..]),
+            ("look_behind", &["C"][..]),
+            ("focus", &["CAPSLOCK"][..]),
+            ("view", &["V"][..]),
+            ("menu", &["ESC"][..]),
+            ("pause", &["P"][..]),
+            ("map", &["M"][..]),
+            ("aim_key", &["Z"][..]),
+            ("shoot_key", &["X"][..]),
+            ("dpad_up", &["UP"][..]),
+            ("dpad_down", &["DOWN"][..]),
+            ("dpad_left", &["LEFT"][..]),
+            ("dpad_right", &["RIGHT"][..]),
+            ("handbrake", &["SPACE"][..]),
+            ("right_stick_mouse", &["ALT"][..]),
+        ],
+    )
+}
+
+/// The Classic PC layout: the engine's own `CLASSIC_PRESET`, table for table.
+///
+/// Traditional action-game keys laid over the title's Default pad scheme. The
+/// engine wrote it so that no key is bound twice where the two actions can
+/// happen at once: `interact` is dropped (`E` is already Enter Vehicle), the
+/// map folds into `view` (`V` and `M`), and the aircraft keys only apply in the
+/// pilot's seat. Copying it exactly is what keeps the launcher and the in-game
+/// F10 panel saying the same thing.
 pub fn classic_layout() -> BTreeMap<String, Vec<String>> {
-    let mut keys = modern_layout();
-    for (action, list) in [
-        ("melee", &["Mouse3", "B"][..]),
-        ("map", &["V", "M"][..]),
-        ("horn", &["G"][..]),
-        ("radio_wheel", &["Q"][..]),
-        ("headlights", &["H"][..]),
-        ("left_stick_drag", &["Mouse4"][..]),
-        ("right_stick_drag", &["Mouse5"][..]),
-        ("flight_throttle_up", &["NUMADD"][..]),
-        ("flight_throttle_down", &["NUMSUBTRACT"][..]),
-        ("flight_yaw_left", &["Q", "NUM7"][..]),
-        ("flight_yaw_right", &["E", "NUM9"][..]),
-        ("flight_pitch_down", &["W", "NUM8"][..]),
-        ("flight_pitch_up", &["S", "NUM5"][..]),
-        ("flight_roll_left", &["A", "NUM4"][..]),
-        ("flight_roll_right", &["D", "NUM6"][..]),
-        ("flight_fire", &["SPACE", "NUM0"][..]),
-        ("flight_gear", &["G"][..]),
-    ] {
-        keys.insert(action.to_owned(), list.iter().map(|k| (*k).to_owned()).collect());
-    }
-    keys
+    with(
+        modern_layout(),
+        &[
+            ("walk", &["G"][..]),
+            // Space -> A (jump / climb; handbrake in a vehicle): the ini's `sprint`.
+            ("sprint", &["SPACE"][..]),
+            // The ini's `jump` is X, which is melee in this game: Mouse3 / B.
+            ("jump", &["Mouse3", "B"][..]),
+            // Shift -> L3 (run). Not `sprint` (that is A).
+            ("crouch", &["SHIFT"][..]),
+            // Ctrl -> B (crouch / rest; headlights in a vehicle, superseded below).
+            ("reload", &["CTRL"][..]),
+            ("enter_vehicle", &["F", "E"][..]),
+            ("interact", &[][..]),
+            ("weapon_wheel", &["TAB"][..]),
+            ("cover", &["Q"][..]),
+            ("look_behind", &["C"][..]),
+            ("focus", &["CAPSLOCK"][..]),
+            ("confirm", &["ENTER"][..]),
+            ("cancel", &["BACKSPACE"][..]),
+            ("view", &["V", "M"][..]),
+            ("menu", &["ESC"][..]),
+            ("pause", &["P"][..]),
+            ("map", &[][..]),
+            ("dpad_up", &["UP", "T"][..]),
+            ("dpad_down", &["DOWN"][..]),
+            ("dpad_left", &["LEFT"][..]),
+            ("dpad_right", &["RIGHT"][..]),
+            ("aim_key", &["Z"][..]),
+            ("shoot_key", &["X"][..]),
+            ("handbrake", &["SPACE"][..]),
+            ("right_stick_mouse", &["ALT"][..]),
+            ("horn", &["G"][..]),
+            // Q in a vehicle -> D-pad Left (radio on foot; indicator / vehicle
+            // menu at the wheel). Needs Keyboard Driving, like `cover`.
+            ("radio_wheel", &["Q"][..]),
+            ("headlights", &["H"][..]),
+            ("left_stick_drag", &["Mouse4"][..]),
+            ("right_stick_drag", &["Mouse5"][..]),
+            ("flight_throttle_up", &["NUMADD"][..]),
+            ("flight_throttle_down", &["NUMSUBTRACT"][..]),
+            ("flight_yaw_left", &["Q", "NUM7"][..]),
+            ("flight_yaw_right", &["E", "NUM9"][..]),
+            ("flight_pitch_down", &["W", "NUM8"][..]),
+            ("flight_pitch_up", &["S", "NUM5"][..]),
+            ("flight_roll_left", &["A", "NUM4"][..]),
+            ("flight_roll_right", &["D", "NUM6"][..]),
+            ("flight_fire", &["SPACE", "NUM0"][..]),
+            ("flight_gear", &["G"][..]),
+        ],
+    )
 }
 
 pub fn preset_layout(profile: &str) -> BTreeMap<String, Vec<String>> {
@@ -147,18 +206,42 @@ pub fn preset_layout(profile: &str) -> BTreeMap<String, Vec<String>> {
     }
 }
 
-/// The stock layout on a French AZERTY keyboard: the same physical keys, so
-/// forward stays under the same finger and the cap simply reads Z instead of W.
-/// Windows reports the character a key types, so the engine needs Z here — a
+/// The Classic PC layout on a French AZERTY keyboard: the same physical keys,
+/// so forward stays under the same finger and the cap simply reads Z instead of
+/// W. Windows reports the character a key types, so the engine needs Z here — a
 /// file saying `W` would listen to the key printed W, in the bottom-left corner.
 pub fn azerty_layout() -> BTreeMap<String, Vec<String>> {
-    modern_layout()
+    classic_layout()
         .into_iter()
         .map(|(action, keys)| {
             let swapped = keys.into_iter().map(|key| azerty_key(&key)).collect();
             (action, swapped)
         })
         .collect()
+}
+
+/// The layout a first run starts on: the Classic PC keys, transposed when the
+/// keyboard prints AZERTY (Z Q S D under the same fingers as W A S D).
+fn default_profile() -> &'static str {
+    if azerty_keyboard() { "azerty" } else { "classic" }
+}
+
+/// Whether the active Windows keyboard layout is AZERTY, read the way the engine
+/// reads keys: the *character* a key prints, not where it sits.
+///
+/// The key at scan code 0x10 (the US layout's Q) prints A on AZERTY and Q
+/// everywhere else, which is the one difference that matters: Q/A and W/Z are
+/// the only letters the two layouts swap.
+pub fn azerty_keyboard() -> bool {
+    use windows::Win32::UI::Input::KeyboardAndMouse::{
+        GetKeyboardLayout, MAPVK_VSC_TO_VK_EX, MapVirtualKeyExW,
+    };
+    // SAFETY: both calls take plain numbers; the layout handle may be null,
+    // which makes Windows answer for the calling thread's layout.
+    let layout = unsafe { GetKeyboardLayout(0) };
+    let at_us_q = unsafe { MapVirtualKeyExW(0x10, MAPVK_VSC_TO_VK_EX, Some(layout.into())) };
+    // VK_A. On QWERTZ the same place prints Q, and the swap does not apply.
+    at_us_q == u32::from(b'A')
 }
 
 /// The cap of the key that sits where `qwerty` sits.
@@ -203,8 +286,9 @@ pub struct Bindings {
 
 impl Default for Bindings {
     fn default() -> Self {
+        let profile = default_profile();
         Self {
-            profile: "modern".to_owned(),
+            profile: profile.to_owned(),
             sensitivity: 1.0,
             invert_y: false,
             wheel_invert: false,
@@ -215,13 +299,18 @@ impl Default for Bindings {
             stick_drag_range: 400,
             flight_mouse: false,
             lmb_melee: false,
-            keys: modern_layout(),
+            keys: preset_layout(profile),
             extra: BTreeMap::new(),
         }
     }
 }
 
 /// `controls.ini` lives beside `larp.exe` unless the user pins a path.
+///
+/// This is the one file the launcher edits and the one `LARP_CONTROLS_INI`
+/// names, so the engine reads exactly what the editor shows. The engine also
+/// takes a `controls.ini` at the install root (the folder holding `bin\`) before
+/// the one beside the executable, so [`mirrors`] keeps those copies equal.
 pub fn resolve_path(bindings: &Path, larp_exe: &Path, base: &Path) -> PathBuf {
     if !bindings.as_os_str().is_empty() {
         return bindings.to_owned();
@@ -230,6 +319,51 @@ pub fn resolve_path(bindings: &Path, larp_exe: &Path, base: &Path) -> PathBuf {
         return dir.join("controls.ini");
     }
     base.join("controls.ini")
+}
+
+/// The other places the engine looks for `controls.ini`, in its own order,
+/// for the install `larp_exe` belongs to.
+///
+/// The engine reads `LARP_CONTROLS_INI` first, then `<install root>/controls.ini`
+/// and `<install root>/data/7952987A/controls.ini`, then the one beside the
+/// executable. A file left at the install root therefore shadows the edited
+/// one on a launch that bypasses the launcher; writing the same layout there
+/// is what keeps a direct launch on the same bindings.
+pub fn mirrors(path: &Path, larp_exe: &Path, data_dir: &Path) -> Vec<PathBuf> {
+    let mut out: Vec<PathBuf> = Vec::new();
+    let mut push = |file: PathBuf| {
+        if file != path && !out.contains(&file) {
+            out.push(file);
+        }
+    };
+    if let Some(bin) = larp_exe.parent() {
+        if let Some(root) = install_root(bin) {
+            push(root.join("controls.ini"));
+        }
+    }
+    // The install the saves belong to, which is a different folder whenever the
+    // launcher runs its own copy of the executable.
+    if let Some(root) = data_dir.parent() {
+        if is_install(root) {
+            push(root.join("controls.ini"));
+        }
+    }
+    out
+}
+
+/// The folder holding `bin\`, for a path to that `bin`.
+fn install_root(dir: &Path) -> Option<&Path> {
+    let last = dir.file_name()?.to_string_lossy();
+    if last.eq_ignore_ascii_case("bin") {
+        dir.parent()
+    } else {
+        None
+    }
+}
+
+/// An install is a folder with a `bin\` (or a `controls.ini` at its root).
+fn is_install(dir: &Path) -> bool {
+    dir.join("bin").is_dir() || dir.join("controls.ini").is_file()
 }
 
 fn parse_flag(input: &str) -> Option<bool> {
@@ -597,9 +731,11 @@ const WRITE_ORDER: &[&str] = &[
     "dpad_down",
     "dpad_left",
     "dpad_right",
+    "handbrake",
     "horn",
     "radio_wheel",
     "headlights",
+    "right_stick_mouse",
     "left_stick_drag",
     "right_stick_drag",
     "flight_throttle_up",
@@ -684,8 +820,47 @@ pub fn load(path: &Path) -> Result<BindingsPayload> {
     }
 }
 
-pub fn save(path: &Path, mut bindings: Bindings) -> Result<BindingsPayload> {
-    // Keep any line this editor does not model from the file already there.
+/// [`load`], falling back to a mirror that a direct launch left behind.
+///
+/// A `controls.ini` at the install root is read by the engine before the one
+/// beside the executable, so an older launcher that wrote there owns bindings
+/// this editor has not seen yet. Reading it back is what keeps them, instead of
+/// showing the defaults and overwriting them on the next click.
+pub fn load_with_mirrors(path: &Path, mirrors: &[PathBuf]) -> Result<BindingsPayload> {
+    let payload = load(path)?;
+    if payload.exists {
+        return Ok(payload);
+    }
+    for mirror in mirrors {
+        if !mirror.is_file() {
+            continue;
+        }
+        if let Ok(text) = fs::read_to_string(mirror)
+            && let Ok(bindings) = parse(&text)
+        {
+            return Ok(BindingsPayload {
+                path: path.to_owned(),
+                exists: false,
+                bindings,
+            });
+        }
+    }
+    Ok(payload)
+}
+
+/// The edited file, then the same text at every `mirror` path that already
+/// holds a `controls.ini` or whose folder exists.
+///
+/// Failures there are not the user's problem: the edited file is already
+/// written, and a folder that cannot be read (a game on a disconnected drive)
+/// must not fail the save. Lines this editor does not model are kept from the
+/// file already on disk.
+pub fn save_mirrored(
+    path: &Path,
+    bindings: Bindings,
+    mirrors: &[PathBuf],
+) -> Result<BindingsPayload> {
+    let mut bindings = bindings;
     if let Ok(existing) = fs::read_to_string(path)
         && let Ok(parsed) = parse(&existing)
     {
@@ -693,6 +868,19 @@ pub fn save(path: &Path, mut bindings: Bindings) -> Result<BindingsPayload> {
             bindings.extra.entry(key).or_insert(value);
         }
     }
+    let payload = write(path, bindings)?;
+    let text = fs::read_to_string(path).unwrap_or_default();
+    for mirror in mirrors {
+        if let Some(dir) = mirror.parent()
+            && dir.is_dir()
+        {
+            let _ = settings::atomic_write(mirror, text.as_bytes());
+        }
+    }
+    Ok(payload)
+}
+
+fn write(path: &Path, bindings: Bindings) -> Result<BindingsPayload> {
     let clean = validate_and_normalize(bindings)?;
     let mut ini = format_ini(&clean);
     if ini.is_empty() {
@@ -726,8 +914,8 @@ mod tests {
         assert_eq!(azerty["move_down"], vec!["S".to_owned()]);
         assert_eq!(azerty["move_right"], vec!["D".to_owned()]);
         // Everything that is not one of those four letters is untouched.
-        assert_eq!(azerty["reload"], vec!["R".to_owned()]);
-        assert_eq!(azerty["jump"], vec!["SPACE".to_owned()]);
+        assert_eq!(azerty["reload"], vec!["CTRL".to_owned()]);
+        assert_eq!(azerty["jump"], vec!["Mouse3".to_owned(), "B".to_owned()]);
         // Aim sits where Z sits on QWERTY — the cap now reads W.
         assert_eq!(azerty["aim_key"], vec!["W".to_owned()]);
 
@@ -747,15 +935,49 @@ mod tests {
     }
 
     #[test]
-    fn default_is_the_stock_modern_layout() {
+    fn default_is_the_classic_layout_for_the_players_keyboard() {
         let def = Bindings::default();
-        assert_eq!(def.profile, "modern");
-        assert_eq!(def.keys["move_up"], vec!["W".to_owned()]);
-        assert_eq!(def.keys["jump"], vec!["SPACE".to_owned()]);
-        assert_eq!(def.keys["enter_vehicle"], vec!["F".to_owned()]);
-        assert_eq!(def.keys["shoot_key"], vec!["X".to_owned()]);
+        // Classic PC keys on a QWERTY keyboard, the same layout with Z Q S D
+        // (and A / W where they sit) on an AZERTY one.
+        assert!(
+            def.profile == "classic" || def.profile == "azerty",
+            "{}",
+            def.profile
+        );
+        assert_eq!(def.keys, preset_layout(&def.profile));
         assert_eq!(def.sensitivity, 1.0);
         assert!(!def.keyboard_driving);
+        // Space is the ini's `sprint` (pad A), Mouse3 / B its `jump` (pad X).
+        assert_eq!(def.keys["sprint"], vec!["SPACE".to_owned()]);
+        assert_eq!(def.keys["enter_vehicle"], vec!["F".to_owned(), "E".to_owned()]);
+    }
+
+    #[test]
+    fn the_stock_layout_is_the_engines_own_defaults() {
+        let modern = modern_layout();
+        // Every value here is a default in `gameinput/mouse.rs`'s
+        // `build_bindings`, so spelling it out changes nothing in game.
+        assert_eq!(modern["move_up"], vec!["W".to_owned()]);
+        assert_eq!(modern["sprint"], vec!["SHIFT".to_owned()]);
+        assert_eq!(modern["jump"], vec!["SPACE".to_owned()]);
+        assert_eq!(modern["shoot_key"], vec!["X".to_owned()]);
+        assert_eq!(modern["aim_key"], vec!["Z".to_owned()]);
+        assert_eq!(modern["handbrake"], vec!["SPACE".to_owned()]);
+        assert_eq!(modern["right_stick_mouse"], vec!["ALT".to_owned()]);
+        assert!(modern["melee"].is_empty());
+        assert!(modern["horn"].is_empty());
+    }
+
+    #[test]
+    fn the_classic_layout_binds_no_key_twice_where_both_actions_can_fire() {
+        let classic = classic_layout();
+        // `interact` (D-pad Right) would shadow Enter Vehicle's E.
+        assert!(classic["interact"].is_empty());
+        // The map is the same pad button as View, so M rides on `view`.
+        assert!(classic["map"].is_empty());
+        assert_eq!(classic["view"], vec!["V".to_owned(), "M".to_owned()]);
+        // Aircraft keys only apply in the pilot's seat, so they may reuse WASD.
+        assert_eq!(classic["flight_pitch_down"], vec!["W".to_owned(), "NUM8".to_owned()]);
     }
 
     #[test]
@@ -795,6 +1017,9 @@ left_stick_drag = MOUSE4
     #[test]
     fn round_trip_keeps_every_bound_key() {
         let mut b = Bindings::default();
+        // A QWERTY stock layout, so the file cannot come back as the AZERTY
+        // preset whichever keyboard this test runs on.
+        b.keys = modern_layout();
         b.profile = "custom".into();
         b.keys.insert("horn".into(), vec!["G".to_owned()]);
         b.keys.insert("flight_gear".into(), vec!["G".to_owned()]);

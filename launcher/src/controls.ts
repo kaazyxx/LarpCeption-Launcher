@@ -115,7 +115,7 @@ export const launchFields: LaunchFieldMeta[] = [
   {
     key: 'dsTriggers',
     label: 'DualSense Adaptive Triggers',
-    description: 'Forwards the game\'s own PS5 trigger effects to L2/R2 (gun resistance, the throttle notch in cars), with the PS5 rumble curve and the light bar. On by itself as soon as a DualSense connects. DualSense only: the DualShock 4 has no adaptive trigger motors.',
+    description: 'Forwards the game\'s own PS5 trigger effects to L2/R2 (gun resistance, the throttle notch in cars), with the PS5 rumble curve and the light bar. On by itself as soon as a DualSense connects. DualSense only: the DualShock 4 has no adaptive trigger motors. The throttle notch is a physical stop at about 70 % of R2 that the game asks for: turn this off if a car feels blocked halfway and never accelerates fully.',
     control: 'toggle',
   },
   {
@@ -158,6 +158,16 @@ export const launchFields: LaunchFieldMeta[] = [
       ['auto', 'Auto'],
       ['mnk', 'Keyboard & Mouse'],
       ['pad', 'Gamepad'],
+    ],
+  },
+  {
+    key: 'padSource',
+    label: 'Controller Reader',
+    description: 'Which layer reads the pads. Auto loads SDL3.dll when it sits beside larp.exe, which reads any pad — but SDL drops the DualShock 4 / DualSense touchpad click, and the adaptive triggers and light bar need the engine\'s own reader. PlayStation (HID) keeps SDL out of the way, so the touchpad opens the map and the trigger effects work on a PlayStation pad.',
+    control: 'segmented',
+    choices: [
+      ['auto', 'Auto (SDL3)'],
+      ['native', 'PlayStation (HID)'],
     ],
   },
   {
@@ -371,7 +381,7 @@ export const keybindProfileOptions: SegmentedOption[] = [
 export const keybindGroups: KeybindGroupMeta[] = [
   {
     title: 'Movement',
-    subtitle: 'Walk, run and drive with the same four keys — on AZERTY the stock W A S D sits on Z Q S D',
+    subtitle: 'Walk, run and drive with the same four keys — on AZERTY they sit on Z Q S D',
     actions: [
       { key: 'move_up', label: 'Forward / Accelerate / Climb', pad: 'LS Up', description: 'Walk forward, run, accelerate a car or boat, or climb in an aircraft.' },
       { key: 'move_down', label: 'Back / Brake / Descend', pad: 'LS Down', description: 'Walk backward, brake and reverse, or descend in an aircraft.' },
@@ -405,6 +415,7 @@ export const keybindGroups: KeybindGroupMeta[] = [
       { key: 'menu', label: 'Pause Menu', pad: 'Menu', description: 'Opens the pause menu and the map.' },
       { key: 'pause', label: 'Pause', pad: 'Menu', description: 'A second, dedicated pause key for players who keep Esc for menus.' },
       { key: 'map', label: 'Map', pad: 'View', description: 'Opens the world map directly.' },
+      { key: 'right_stick_mouse', label: 'Mouse → Right Stick (hold)', pad: 'RS', description: 'Hold under Mouse Camera = direct: the mouse steers the 360-degree right stick, for minigames. Alt by default.' },
     ],
   },
   {
@@ -431,6 +442,7 @@ export const keybindGroups: KeybindGroupMeta[] = [
       { key: 'horn', label: 'Horn (hold)', pad: 'LS', description: 'Sounds the horn in cars, boats and bikes while Keyboard Driving is on. Unbound by default.' },
       { key: 'radio_wheel', label: 'Radio / Vehicle Menu (hold)', pad: 'D-Pad Left', description: 'Opens the radio at the wheel. Unbound by default.' },
       { key: 'headlights', label: 'Headlights', pad: 'B', description: 'Toggles headlights without ducking at the wheel. Unbound by default.' },
+      { key: 'handbrake', label: 'Handbrake', pad: 'A', description: 'The handbrake under Keyboard Driving. Space by default, the same key as Jump.' },
     ],
   },
   {
@@ -576,6 +588,7 @@ export const graphicsTabFields: string[] = [
 /** Input and PlayStation controller options shown on the Controls page. */
 export const controllerFields: string[] = [
   'controls',
+  'padSource',
   'prompts',
   'dsTriggers',
   'dsTriggerRumble',

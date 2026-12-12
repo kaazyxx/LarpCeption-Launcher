@@ -102,10 +102,22 @@ fn load_bindings(
     state: State<'_, Launcher>,
     bindings_path: PathBuf,
     larp_exe: PathBuf,
+    data_dir: PathBuf,
 ) -> Reply<bindings::BindingsPayload> {
     let _lock = state.settings_io.lock().unwrap();
     let target = bindings::resolve_path(&bindings_path, &larp_exe, &state.base);
-    reply(bindings::load(&target))
+    let mirrors = bindings::mirrors(&target, &larp_exe, &data_dir);
+    // Materialize the layout the first time the editor opens it: a file that
+    // only existed at a mirror, or none at all, is written to the canonical
+    // path and to every mirror. Without this the engine keeps reading the old
+    // file (a hand-written `entries=1` stub, typically) until the player
+    // happens to change a key.
+    reply(bindings::load_with_mirrors(&target, &mirrors).and_then(|payload| {
+        if payload.exists {
+            return Ok(payload);
+        }
+        bindings::save_mirrored(&target, payload.bindings, &mirrors)
+    }))
 }
 
 #[tauri::command]
@@ -113,11 +125,13 @@ fn save_bindings(
     state: State<'_, Launcher>,
     bindings_path: PathBuf,
     larp_exe: PathBuf,
+    data_dir: PathBuf,
     bindings: bindings::Bindings,
 ) -> Reply<bindings::BindingsPayload> {
     let _lock = state.settings_io.lock().unwrap();
     let target = bindings::resolve_path(&bindings_path, &larp_exe, &state.base);
-    reply(bindings::save(&target, bindings))
+    let mirrors = bindings::mirrors(&target, &larp_exe, &data_dir);
+    reply(bindings::save_mirrored(&target, bindings, &mirrors))
 }
 
 #[tauri::command]
@@ -125,10 +139,16 @@ fn reset_bindings(
     state: State<'_, Launcher>,
     bindings_path: PathBuf,
     larp_exe: PathBuf,
+    data_dir: PathBuf,
 ) -> Reply<bindings::BindingsPayload> {
     let _lock = state.settings_io.lock().unwrap();
     let target = bindings::resolve_path(&bindings_path, &larp_exe, &state.base);
-    reply(bindings::save(&target, bindings::Bindings::default()))
+    let mirrors = bindings::mirrors(&target, &larp_exe, &data_dir);
+    reply(bindings::save_mirrored(
+        &target,
+        bindings::Bindings::default(),
+        &mirrors,
+    ))
 }
 
 #[tauri::command]

@@ -30,6 +30,7 @@ import {
   type SegmentedOption,
 } from './controls'
 import { LAUNCHER_LANGUAGES, setLanguage, t } from './i18n'
+import { localizeDocument, relocalizeDocument } from './localize'
 import {
   applyThemeToDocument,
   buildThemeForPreset,
@@ -1822,6 +1823,7 @@ async function refreshBindings(notify = false): Promise<void> {
     const payload = await invoke<BindingsPayload>('load_bindings', {
       bindingsPath: config.paths.bindings,
       larpExe: config.paths.larpExe,
+      dataDir: config.paths.dataDir,
     })
     bindingsState = payload.bindings
     bindingsPath = payload.path
@@ -1844,6 +1846,7 @@ async function persistBindings(label = 'Saved'): Promise<void> {
     const payload = await invoke<BindingsPayload>('save_bindings', {
       bindingsPath: config.paths.bindings,
       larpExe: config.paths.larpExe,
+      dataDir: config.paths.dataDir,
       bindings: bindingsState,
     })
     bindingsState = payload.bindings
@@ -1977,7 +1980,7 @@ function padSummary(): string {
     return 'None detected. Plug a DualSense or DualShock 4 in over USB, or pair it in Windows Bluetooth settings; the engine picks it up as soon as it appears, even mid-game.'
   }
   return pads
-    .map(pad => `${pad.name} on ${pad.connection === 'bluetooth' ? 'Bluetooth' : 'USB'}`)
+    .map(pad => `${pad.name} — ${pad.connection === 'bluetooth' ? t('Bluetooth') : t('USB')}`)
     .join(' · ')
 }
 
@@ -2126,7 +2129,7 @@ function renderKeybindsTab(): string {
         <button type="button" class="btn sm ghost" data-action="reload-bindings" title="Reload controls.ini from disk">
           ${icons.refresh}<span>Reload</span>
         </button>
-        <button type="button" class="btn sm ghost" data-action="reset-bindings" title="Back to the stock Modern PC layout">
+        <button type="button" class="btn sm ghost" data-action="reset-bindings" title="Back to the recommended Classic PC layout">
           <span>Reset</span>
         </button>
       </div>
@@ -2138,7 +2141,7 @@ function renderKeybindsTab(): string {
         <div class="setting-row">
           <div class="setting-info">
             <div class="setting-label-row"><span class="setting-label">Controls profile</span></div>
-            <p class="setting-desc">Modern PC is the stock keyboard layout. Classic PC moves sprint, jump, crouch and the vehicle keys onto the keys PC players expect. AZERTY (ZQSD) is the same physical layout written with French key caps, so forward stays under the same finger. Editing any key turns the profile into Custom.</p>
+            <p class="setting-desc">Classic PC is the recommended layout: the engine's own traditional action-game keys, with no key bound twice. Modern PC keeps the engine's stock defaults. AZERTY (ZQSD) is that same Classic PC layout written with French key caps, so forward stays under the same finger — the launcher picks it by itself on a French keyboard. Editing any key turns the profile into Custom.</p>
           </div>
           <div class="setting-control-cell">
             <div class="segmented" role="radiogroup" aria-label="Controls profile">${keybindProfileOptions
@@ -3656,7 +3659,8 @@ async function resetActiveSettingsTab(): Promise<void> {
     try {
       const payload = await invoke<BindingsPayload>('reset_bindings', {
         bindingsPath: config.paths.bindings,
-        gameDir: config.paths.gameDir,
+        larpExe: config.paths.larpExe,
+        dataDir: config.paths.dataDir,
       })
       bindingsState = payload.bindings
       bindingsPath = payload.path
@@ -4810,6 +4814,7 @@ function wireEvents(): void {
       const nextLang = setLanguage(target.value) as Language
       config.language = nextLang
       syncShellTranslations()
+      relocalizeDocument()
       renderPane()
       updateChrome()
       void saveConfig(t('Launcher Language')).catch(() => undefined)
@@ -5251,6 +5256,9 @@ async function main(): Promise<void> {
   config = boot.config
   setLanguage(config.language)
   syncShellTranslations()
+  // Everything rendered from here on is translated as it appears, including the
+  // labels and descriptions that arrive from Rust already in English.
+  localizeDocument(app)
   definitions = new Map(boot.definitions.map(def => [def.key, def]))
 
   await Promise.all([

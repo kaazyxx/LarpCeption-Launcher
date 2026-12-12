@@ -1,4 +1,5 @@
 import { extraLocales, zhCNExtra } from './locales/extra'
+import { fr } from './locales/fr'
 import { zhCN } from './locales/zh-CN'
 import type { Language } from './types'
 
@@ -19,6 +20,8 @@ export const LAUNCHER_LANGUAGES: readonly [Language, string][] = [
 
 const SUPPORTED = new Set<string>(LAUNCHER_LANGUAGES.map(([code]) => code))
 const ZH_CN_MERGED: Record<string, string> = { ...zhCN, ...zhCNExtra }
+/** French lives in its own file: it is the one language covered end to end. */
+const FR_MERGED: Record<string, string> = { ...(extraLocales.fr ?? {}), ...fr }
 
 let language: Language = 'en'
 
@@ -32,12 +35,24 @@ export function getLanguage(): Language {
   return language
 }
 
+/**
+ * The active language's table, or `null` for English.
+ *
+ * Launcher strings are looked up at render time by [`t`], but most of the
+ * interface is built from template literals that never call it — the settings
+ * labels and descriptions arrive from Rust already in English. `localize.ts`
+ * walks the rendered DOM and swaps every exact match from this table, so one
+ * table covers both paths.
+ */
+export function activeTable(): Record<string, string> | null {
+  if (language === 'en') return null
+  if (language === 'zh-CN') return ZH_CN_MERGED
+  if (language === 'fr') return FR_MERGED
+  return extraLocales[language] ?? null
+}
+
 function lookup(source: string): string {
-  if (language === 'en') return source
-  if (language === 'zh-CN') {
-    return Object.hasOwn(ZH_CN_MERGED, source) ? ZH_CN_MERGED[source] : source
-  }
-  const table = extraLocales[language]
+  const table = activeTable()
   return table && Object.hasOwn(table, source) ? table[source] : source
 }
 

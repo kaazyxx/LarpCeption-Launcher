@@ -276,6 +276,7 @@ const MANAGED_LARP_ENV_KEYS: &[&str] = &[
     "LARP_XESS_PATH",
     "LARP_STREAMLINE_DIR",
     "LARP_CONTROLS_INI",
+    "LARP_SDL_PATH",
     "LARP_OVERLAY_THEME",
     "LARP_XESS_FG",
     "LARP_MFG_UNLOCKER",
@@ -330,6 +331,17 @@ fn controller_env(launch: &config::LaunchOptions) -> Vec<(&'static str, String)>
     if matches!(launch.prompts.as_str(), "playstation" | "xbox" | "keys") {
         env.push(("LARP_PROMPTS", launch.prompts.clone()));
     }
+    // The engine loads `SDL3.dll` from the folder `LARP_SDL_PATH` names, and
+    // from nowhere else once it is set. Pointing it at an empty folder is the
+    // documented way to keep SDL out of the way, which hands the pads back to
+    // XInput plus the engine's own HID reader: that reader is the only path
+    // that reports the DualShock 4 / DualSense touchpad click (`MISC1`, the
+    // SDL table drops it) and the only one the trigger effects and the light
+    // bar are written from. `auto` writes nothing, so the DLL beside larp.exe
+    // still loads if it is there.
+    if launch.pad_source == "native" {
+        env.push(("LARP_SDL_PATH", native_pads_folder().display().to_string()));
+    }
     if !launch.ds_triggers {
         env.push(("LARP_DS_TRIGGERS", "0".to_owned()));
     }
@@ -345,6 +357,23 @@ fn controller_env(launch: &config::LaunchOptions) -> Vec<(&'static str, String)>
         env.push(("LARP_DS_LIGHTBAR", launch.ds_lightbar.clone()));
     }
     env
+}
+
+/// A folder the launcher keeps empty on purpose: naming it in `LARP_SDL_PATH`
+/// makes `SDL3.dll` fail to load, which is how a launch asks the engine for its
+/// own HID pad reader without touching the game's `bin` folder.
+///
+/// `%LOCALAPPDATA%` is writable for the account running the launcher; the temp
+/// folder is the fallback when it is not.
+fn native_pads_folder() -> PathBuf {
+    let base = std::env::var_os("LOCALAPPDATA")
+        .map(PathBuf::from)
+        .unwrap_or_else(std::env::temp_dir);
+    let dir = base.join("LarpCeption").join("native-pads");
+    // Best effort: an existing folder is what the engine sees, and a folder it
+    // cannot create simply leaves SDL loading as before rather than failing.
+    let _ = std::fs::create_dir_all(&dir);
+    dir
 }
 
 fn prepare_command(config: &Config, root: &Path, kind: Kind) -> Result<Command> {
@@ -430,16 +459,30 @@ fn prepare_command(config: &Config, root: &Path, kind: Kind) -> Result<Command> 
     if let Some(ref dir) = streamline_dir {
         child.env("LARP_STREAMLINE_DIR", dir);
     }
-    let controls_file = if !paths.bindings.as_os_str().is_empty() {
-        paths.bindings.clone()
-    } else {
-        root.join("controls.ini")
-    };
+    // The file the launcher's editor writes, named explicitly: without this the
+    // engine reads whichever `controls.ini` it finds first, and a stale copy at
+    // the install root shadows the edited one (that is why bindings used to do
+    // nothing in game).
+    let controls_file = crate::bindings::resolve_path(&paths.bindings, &paths.larp_exe, root);
+    let mirrors = crate::bindings::mirrors(&controls_file, &paths.larp_exe, &paths.data_dir);
     if !controls_file.is_file() {
-        let _ = crate::bindings::save(&controls_file, crate::bindings::Bindings::default());
+        let _ = crate::bindings::save_mirrored(
+            &controls_file,
+            crate::bindings::Bindings::default(),
+            &mirrors,
+        );
     }
     if controls_file.is_file() {
-        child.env("LARP_CONTROLS_INI", controls_file);
+        child.env("LARP_CONTROLS_INI", &controls_file);
+        // Keep the copies the engine would otherwise prefer in step, so a launch
+        // that bypasses the launcher answers the same keys.
+        if let Ok(text) = std::fs::read(&controls_file) {
+            for mirror in &mirrors {
+                if mirror.parent().is_some_and(|dir| dir.is_dir()) {
+                    let _ = crate::settings::atomic_write(mirror, &text);
+                }
+            }
+        }
     }
     child.env("LARP_OVERLAY_THEME", overlay_theme_env(&config.theme));
 
@@ -1383,10 +1426,34 @@ mod tests {
     }
 
     #[test]
+    fn the_native_reader_points_sdl_at_an_empty_folder() {
+        // `PlayStation (HID)` keeps SDL out of the way: the engine's own reader
+        // is the only path that reports the touchpad click and drives the
+        // adaptive triggers.
+        let launch = config::LaunchOptions {
+            pad_source: "native".into(),
+            ..Default::default()
+        };
+        let env = controller_env(&launch);
+        let folder = env
+            .iter()
+            .find(|(name, _)| *name == "LARP_SDL_PATH")
+            .map(|(_, value)| value.as_str())
+            .expect("LARP_SDL_PATH must be set");
+        assert!(folder.ends_with("native-pads"), "{folder}");
+        assert!(
+            std::path::Path::new(folder).is_dir(),
+            "{folder} must exist: SDL is asked to load from it and must find nothing"
+        );
+        assert!(!std::path::Path::new(folder).join("SDL3.dll").exists());
+    }
+
+    #[test]
     fn controller_keys_are_managed_so_stale_values_cannot_leak() {
         for key in [
             "LARP_CONTROLS",
             "LARP_PROMPTS",
+            "LARP_SDL_PATH",
             "LARP_DS_TRIGGERS",
             "LARP_DS_TRIGGER_RUMBLE",
             "LARP_DS_LIGHTBAR",
