@@ -142,7 +142,33 @@ pub fn classic_layout() -> BTreeMap<String, Vec<String>> {
 pub fn preset_layout(profile: &str) -> BTreeMap<String, Vec<String>> {
     match profile {
         "classic" => classic_layout(),
+        "azerty" => azerty_layout(),
         _ => modern_layout(),
+    }
+}
+
+/// The stock layout on a French AZERTY keyboard: the same physical keys, so
+/// forward stays under the same finger and the cap simply reads Z instead of W.
+/// Windows reports the character a key types, so the engine needs Z here — a
+/// file saying `W` would listen to the key printed W, in the bottom-left corner.
+pub fn azerty_layout() -> BTreeMap<String, Vec<String>> {
+    modern_layout()
+        .into_iter()
+        .map(|(action, keys)| {
+            let swapped = keys.into_iter().map(|key| azerty_key(&key)).collect();
+            (action, swapped)
+        })
+        .collect()
+}
+
+/// The cap of the key that sits where `qwerty` sits.
+fn azerty_key(token: &str) -> String {
+    match token {
+        "A" => "Q".to_owned(),
+        "Q" => "A".to_owned(),
+        "W" => "Z".to_owned(),
+        "Z" => "W".to_owned(),
+        other => other.to_owned(),
     }
 }
 
@@ -226,6 +252,8 @@ fn normalize_profile(input: &str) -> Option<&'static str> {
         "modern" | "default" | "stock" => Some("modern"),
         "classic" | "pc" | "pcclassic" => Some("classic"),
         "custom" => Some("custom"),
+        // Launcher preset: written as `custom` plus the transposed keys.
+        "azerty" | "azerty (zqsd)" | "zqsd" | "fr" => Some("azerty"),
         _ => None,
     }
 }
@@ -477,6 +505,11 @@ pub fn parse(text: &str) -> Result<Bindings> {
             }
         }
     }
+    // A file that spells out exactly the transposed stock layout is the AZERTY
+    // preset: show it as such instead of a generic Custom.
+    if b.profile == "custom" && b.keys == azerty_layout() {
+        b.profile = "azerty".to_owned();
+    }
     Ok(b)
 }
 
@@ -498,8 +531,14 @@ pub fn validate_and_normalize(mut b: Bindings) -> Result<Bindings> {
         "Puzzle drag range must be between 50 and 5000"
     );
     b.profile = normalize_profile(&b.profile)
-        .context("Profile must be modern, classic, or custom")?
+        .context("Profile must be modern, classic, custom, or azerty")?
         .to_owned();
+    // The engine only knows modern, classic and custom: the AZERTY preset is
+    // written out as custom with the keys already transposed.
+    if b.profile == "azerty" {
+        b.profile = "custom".to_owned();
+        b.keys = azerty_layout();
+    }
 
     let mut normalized: BTreeMap<String, Vec<String>> = ACTION_KEYS
         .iter()
@@ -664,6 +703,8 @@ pub fn save(path: &Path, mut bindings: Bindings) -> Result<BindingsPayload> {
     let mut shown = clean;
     if shown.profile != "custom" {
         shown.keys = preset_layout(&shown.profile);
+    } else if shown.keys == azerty_layout() {
+        shown.profile = "azerty".to_owned();
     }
     Ok(BindingsPayload {
         path: path.to_owned(),
@@ -675,6 +716,35 @@ pub fn save(path: &Path, mut bindings: Bindings) -> Result<BindingsPayload> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_azerty_preset_swaps_the_four_letters_the_french_layout_moves() {
+        let azerty = azerty_layout();
+        // Same physical cluster: the cap under the left middle finger is Z.
+        assert_eq!(azerty["move_up"], vec!["Z".to_owned()]);
+        assert_eq!(azerty["move_left"], vec!["Q".to_owned()]);
+        assert_eq!(azerty["move_down"], vec!["S".to_owned()]);
+        assert_eq!(azerty["move_right"], vec!["D".to_owned()]);
+        // Everything that is not one of those four letters is untouched.
+        assert_eq!(azerty["reload"], vec!["R".to_owned()]);
+        assert_eq!(azerty["jump"], vec!["SPACE".to_owned()]);
+        // Aim sits where Z sits on QWERTY — the cap now reads W.
+        assert_eq!(azerty["aim_key"], vec!["W".to_owned()]);
+
+        // Picking it from the editor is written as a Custom layout: the engine
+        // does not know an `azerty` profile.
+        let mut wanted = Bindings::default();
+        wanted.profile = "azerty".to_owned();
+        let clean = validate_and_normalize(wanted).unwrap();
+        assert_eq!(clean.profile, "custom");
+        assert_eq!(clean.keys, azerty_layout());
+
+        let text = format_ini(&clean);
+        assert!(text.contains("profile = custom"), "{text}");
+        assert!(text.contains("move_up = Z"), "{text}");
+        // And it comes back as AZERTY rather than a nameless Custom.
+        assert_eq!(parse(&text).unwrap().profile, "azerty");
+    }
 
     #[test]
     fn default_is_the_stock_modern_layout() {

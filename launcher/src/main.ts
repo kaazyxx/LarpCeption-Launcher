@@ -1718,8 +1718,27 @@ function formatKeyLabel(token: string): string {
 
 function domKeyToToken(event: KeyboardEvent): string | null {
   const { code, key } = event
-  if (/^Key([A-Z])$/.test(code)) return code.slice(3)
+  // The engine polls Windows virtual keys, and a letter key reports the
+  // character its layout produces: on AZERTY the key printed "Z" (where QWERTY
+  // has W) reports VK_Z. Reading `key` is what makes a French keyboard record
+  // the key the player actually pressed; reading the physical position would
+  // store W and that bind would never fire in game.
+  const numpad: Record<string, string> = {
+    NumpadAdd: 'NUMADD',
+    NumpadSubtract: 'NUMSUBTRACT',
+    NumpadMultiply: 'NUMMULTIPLY',
+    NumpadDivide: 'NUMDIVIDE',
+    NumpadDecimal: 'NUMDECIMAL',
+  }
+  // Numpad first: with NumLock on it also reports a plain digit as `key`.
+  if (numpad[code]) return numpad[code]
+  if (/^Numpad([0-9])$/.test(code)) return 'NUM' + code.slice(6)
+  if (/^[a-z]$/i.test(key)) return key.toUpperCase()
+  // Digit keys keep their position: their virtual key is VK_1..VK_0 on every
+  // layout, even when the cap prints `&` (AZERTY) or `"` (German).
   if (/^Digit([0-9])$/.test(code)) return code.slice(5)
+  // Non-Latin layouts still fall back to the physical key position.
+  if (/^Key([A-Z])$/.test(code)) return code.slice(3)
   if (key.length === 1 && /^[a-z0-9]$/i.test(key)) return key.toUpperCase()
   const named: Record<string, string> = {
     Backspace: 'BACKSPACE',
@@ -1746,17 +1765,6 @@ function domKeyToToken(event: KeyboardEvent): string | null {
   if (named[code]) return named[code]
   if (/^F([1-9]|1[0-2])$/.test(code)) {
     return code
-  }
-  const numpad: Record<string, string> = {
-    NumpadAdd: 'NUMADD',
-    NumpadSubtract: 'NUMSUBTRACT',
-    NumpadMultiply: 'NUMMULTIPLY',
-    NumpadDivide: 'NUMDIVIDE',
-    NumpadDecimal: 'NUMDECIMAL',
-  }
-  if (numpad[code]) return numpad[code]
-  if (/^Numpad([0-9])$/.test(code)) {
-    return 'NUM' + code.slice(6)
   }
   const extraVk: Record<string, number> = {
     CapsLock: 0x14,
@@ -2095,7 +2103,7 @@ function renderKeybindsTab(): string {
     <div class="kb-toolbar">
       <div class="kb-toolbar-meta">
         <span class="kb-toolbar-path" title="${esc(bindingsPath)}">${esc(bindingsPath || 'controls.ini')}${bindingsExists ? '' : ' (will be created on edit)'}</span>
-        <span class="kb-toolbar-hint">Click any binding to rebind with keyboard, mouse buttons (LMB–MB5), or scroll wheel. Esc cancels capture.</span>
+        <span class="kb-toolbar-hint">Click any binding to rebind with keyboard, mouse buttons (LMB–MB5), or scroll wheel. Esc cancels capture. Keys are stored as the character your layout types, so AZERTY, QWERTZ and Dvorak all work.</span>
       </div>
       <div class="kb-toolbar-actions">
         <button type="button" class="btn sm ghost" data-action="reload-bindings" title="Reload controls.ini from disk">
@@ -2113,7 +2121,7 @@ function renderKeybindsTab(): string {
         <div class="setting-row">
           <div class="setting-info">
             <div class="setting-label-row"><span class="setting-label">Controls profile</span></div>
-            <p class="setting-desc">Modern PC is the stock keyboard layout. Classic PC moves sprint, jump, crouch and the vehicle keys onto the keys PC players expect. Editing any key turns the profile into Custom.</p>
+            <p class="setting-desc">Modern PC is the stock keyboard layout. Classic PC moves sprint, jump, crouch and the vehicle keys onto the keys PC players expect. AZERTY (ZQSD) is the same physical layout written with French key caps, so forward stays under the same finger. Editing any key turns the profile into Custom.</p>
           </div>
           <div class="setting-control-cell">
             <div class="segmented" role="radiogroup" aria-label="Controls profile">${keybindProfileOptions

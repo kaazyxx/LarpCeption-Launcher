@@ -339,6 +339,7 @@ export interface KeybindGroupMeta {
 export const keybindProfileOptions: SegmentedOption[] = [
   { value: 'modern', label: 'Modern PC' },
   { value: 'classic', label: 'Classic PC' },
+  { value: 'azerty', label: 'AZERTY (ZQSD)' },
   { value: 'custom', label: 'Custom' },
 ]
 
@@ -349,7 +350,7 @@ export const keybindProfileOptions: SegmentedOption[] = [
 export const keybindGroups: KeybindGroupMeta[] = [
   {
     title: 'Movement',
-    subtitle: 'Walk, run and drive with the same four keys',
+    subtitle: 'Walk, run and drive with the same four keys — on AZERTY the stock W A S D sits on Z Q S D',
     actions: [
       { key: 'move_up', label: 'Forward / Accelerate / Climb', pad: 'LS Up', description: 'Walk forward, run, accelerate a car or boat, or climb in an aircraft.' },
       { key: 'move_down', label: 'Back / Brake / Descend', pad: 'LS Down', description: 'Walk backward, brake and reverse, or descend in an aircraft.' },
