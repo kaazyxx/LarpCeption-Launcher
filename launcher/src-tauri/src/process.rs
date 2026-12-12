@@ -523,9 +523,11 @@ fn prepare_command(config: &Config, root: &Path, kind: Kind) -> Result<Command> 
         child.env("LARP_DSTORAGE_CACHE_GB", cap.to_string());
     }
 
+    let game_exe =
+        config::game_executable(&paths.game_dir).unwrap_or_else(|| paths.game_dir.join(GAME_EXE));
     child
         .arg("run")
-        .arg(paths.game_dir.join(GAME_EXE))
+        .arg(game_exe)
         .arg("--execute")
         .args(["--console", &launch.console]);
     for (flag, value) in [

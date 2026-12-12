@@ -38,11 +38,11 @@ export const pathFields: PathFieldMeta[] = [
   },
   {
     key: 'bindings',
-    label: 'Mouse & Keyboard Bindings',
-    shortLabel: 'Bindings',
+    label: 'Controls Layout (controls.ini)',
+    shortLabel: 'Controls',
     optional: true,
     ext: 'ini',
-    help: 'Optional custom bindings.ini file',
+    help: 'Leave blank: the launcher writes controls.ini beside larp.exe',
   },
   {
     key: 'shaderReplace',

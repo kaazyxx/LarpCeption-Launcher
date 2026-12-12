@@ -9,6 +9,103 @@ use serde::{Deserialize, Serialize};
 use crate::settings::{self, DEFAULT, SETTINGS};
 
 pub const GAME_EXE: &str = "game_scarlett_master.exe";
+
+/// The game binary is `game_scarlett_master.exe` in an untouched install, but
+/// repacks rename it (`GTA6.exe`, `GTAVI.exe`, `game_scarlett.exe` …). A folder
+/// is accepted when any of those names, or an exe that says GTA or Scarlett,
+/// sits in it or in the single sub-folder it ships the binaries in.
+pub const GAME_EXE_ALIASES: &[&str] = &[
+    "game_scarlett_master.exe",
+    "game_scarlett.exe",
+    "GTA6.exe",
+    "gta6.exe",
+    "GTAVI.exe",
+    "gtavi.exe",
+    "GTA6_x64.exe",
+];
+
+fn looks_like_game_exe(path: &Path) -> bool {
+    let is_exe = path
+        .extension()
+        .is_some_and(|ext| ext.eq_ignore_ascii_case("exe"));
+    if !is_exe {
+        return false;
+    }
+    let stem = path
+        .file_stem()
+        .map(|name| name.to_string_lossy().to_ascii_lowercase())
+        .unwrap_or_default();
+    GAME_EXE_ALIASES
+        .iter()
+        .any(|alias| Path::new(alias).file_stem().is_some_and(|a| a.to_string_lossy().eq_ignore_ascii_case(&stem)))
+        || stem.contains("scarlett")
+        || stem.contains("gta")
+}
+
+fn first_game_exe_in(dir: &Path) -> Option<PathBuf> {
+    let entries = fs::read_dir(dir).ok()?;
+    entries
+        .flatten()
+        .map(|entry| entry.path())
+        .filter(|path| path.is_file() && looks_like_game_exe(path))
+        .min_by_key(|path| {
+            // Prefer the documented name, then the shortest alias.
+            let name = path.file_name().map(|n| n.to_string_lossy().to_ascii_lowercase());
+            if name.as_deref() == Some(GAME_EXE) { 0 } else { 1 }
+        })
+}
+
+/// The game executable inside a folder the player picked, if there is one.
+pub fn game_executable(dir: &Path) -> Option<PathBuf> {
+    if !dir.is_dir() {
+        return None;
+    }
+    let direct = dir.join(GAME_EXE);
+    if direct.is_file() {
+        return Some(direct);
+    }
+    if let Some(found) = first_game_exe_in(dir) {
+        return Some(found);
+    }
+    // A repack usually keeps the binaries one level down (`\bin`, `\game`…).
+    let entries = fs::read_dir(dir).ok()?;
+    entries
+        .flatten()
+        .map(|entry| entry.path())
+        .filter(|path| path.is_dir())
+        .find_map(|sub| {
+            let named = sub.join(GAME_EXE);
+            if named.is_file() {
+                Some(named)
+            } else {
+                first_game_exe_in(&sub)
+            }
+        })
+}
+
+/// What is actually in the folder, for an error the player can act on.
+fn describe_game_folder(dir: &Path) -> String {
+    let Ok(entries) = fs::read_dir(dir) else {
+        return "the folder could not be read".to_owned();
+    };
+    let mut exes: Vec<String> = entries
+        .flatten()
+        .map(|entry| entry.path())
+        .filter(|path| {
+            path.extension()
+                .is_some_and(|ext| ext.eq_ignore_ascii_case("exe"))
+        })
+        .filter_map(|path| path.file_name().map(|n| n.to_string_lossy().into_owned()))
+        .collect();
+    exes.sort();
+    if exes.is_empty() {
+        "no .exe in it at the top level".to_owned()
+    } else {
+        let shown: Vec<String> = exes.into_iter().take(4).collect();
+        format!("it holds {}", shown.join(", "))
+    }
+}
+
 pub const THEME_TOKENS: &[&str] = &[
     "bg",
     "bg-elevated",
@@ -178,7 +275,7 @@ impl Config {
                 [cwd.as_deref(), beside, beside.and_then(Path::parent)]
                     .into_iter()
                     .flatten()
-                    .find(|dir| dir.join(GAME_EXE).is_file())
+                    .find(|dir| game_executable(dir).is_some())
                     .map(Path::to_owned)
             })
             .unwrap_or_default();
@@ -440,9 +537,11 @@ pub fn is_launcher_exe(path: &Path) -> bool {
 pub fn validate_path(key: &str, path: &Path) -> Result<()> {
     match key {
         "gameDir" => {
+            let dir = absolute(path)?;
             ensure!(
-                absolute(path)?.join(GAME_EXE).is_file(),
-                "Select the folder containing {GAME_EXE}"
+                game_executable(&dir).is_some(),
+                "No {GAME_EXE} in that folder — {}. Pick the folder that holds the game's .exe.",
+                describe_game_folder(&dir)
             );
         }
         "larpExe" => {
@@ -559,6 +658,50 @@ mod tests {
     fn mod_menu_is_on_by_default() {
         assert!(LaunchOptions::default().mod_menu);
         assert!(LaunchOptions::default().mod_menu_exe.as_os_str().is_empty());
+    }
+
+    #[test]
+    fn a_repack_folder_is_recognised_by_its_executable_name() {
+        let dir = tempfile::tempdir().unwrap();
+        // Untouched install.
+        let plain = tempfile::tempdir().unwrap();
+        std::fs::write(plain.path().join(GAME_EXE), b"MZ").unwrap();
+        assert_eq!(
+            game_executable(plain.path()).unwrap(),
+            plain.path().join(GAME_EXE)
+        );
+        assert!(validate_path("gameDir", plain.path()).is_ok());
+
+        // Renamed binary, still the same game.
+        let renamed = dir.path().join("GTA6.Xbox.v1.0.2.1-CYBERLEEK");
+        std::fs::create_dir_all(&renamed).unwrap();
+        std::fs::write(renamed.join("GTA6.exe"), b"MZ").unwrap();
+        assert_eq!(
+            game_executable(&renamed).unwrap(),
+            renamed.join("GTA6.exe")
+        );
+        assert!(validate_path("gameDir", &renamed).is_ok());
+
+        // Binaries one level down, as repacks ship them.
+        let nested = dir.path().join("nested");
+        std::fs::create_dir_all(nested.join("bin")).unwrap();
+        std::fs::write(nested.join("bin").join(GAME_EXE), b"MZ").unwrap();
+        assert_eq!(
+            game_executable(&nested).unwrap(),
+            nested.join("bin").join(GAME_EXE)
+        );
+        assert!(validate_path("gameDir", &nested).is_ok());
+    }
+
+    #[test]
+    fn a_folder_without_the_game_says_what_it_holds() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("readme.txt"), b"hi").unwrap();
+        std::fs::write(dir.path().join("setup.exe"), b"MZ").unwrap();
+        let error = validate_path("gameDir", dir.path()).unwrap_err().to_string();
+        assert!(error.contains(GAME_EXE), "{error}");
+        assert!(error.contains("setup.exe"), "{error}");
+        assert!(game_executable(dir.path()).is_none());
     }
 
     #[test]

@@ -3213,13 +3213,17 @@ function isLaunchPath(key: AnyPathKey): key is LaunchPathKey {
 async function changePath(key: AnyPathKey, value: string): Promise<void> {
   const previous = isLaunchPath(key) ? config.launch[key] : config.paths[key]
   if (value === previous) return
-  const input = el<HTMLInputElement>('path-' + key)
   try {
     await invoke<void>('check_path', { key, path: value })
     if (key === 'dataDir') await flushSettingWrites()
     if (isLaunchPath(key)) config.launch[key] = value
     else config.paths[key] = value
-    if (input) input.value = input.title = value
+    const field = el<HTMLInputElement>('path-' + key)
+    if (field) {
+      field.value = value
+      field.title = value
+      field.removeAttribute('aria-invalid')
+    }
     setNotice()
     const label = isLaunchPath(key)
       ? launchFields.find(f => f.key === key)?.label
@@ -3248,10 +3252,20 @@ async function changePath(key: AnyPathKey, value: string): Promise<void> {
     if (tab === 'Settings') drawSettingsTabContent()
     await refreshReady()
   } catch (error) {
-    if (input && (isLaunchPath(key) ? config.launch[key] : config.paths[key]) === previous) {
-      input.value = previous
+    const message = error instanceof Error ? error.message : String(error)
+    if (!isLaunchPath(key)) {
+      pathStates[key] = { state: 'error', detail: message }
     }
-    setNotice(error, true)
+    if (tab === 'Play') renderPane()
+    else if (tab === 'Settings') drawSettingsTabContent()
+    // Keep what was typed on screen so the message refers to something visible.
+    const again = el<HTMLInputElement>('path-' + key)
+    if (again) {
+      again.value = value
+      again.title = message
+      again.setAttribute('aria-invalid', 'true')
+    }
+    setNotice(message, true)
   }
 }
 
