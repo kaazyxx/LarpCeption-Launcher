@@ -1346,4 +1346,45 @@ export const fr: Record<string, string> = {
     'L’archive ne contenait pas bin\\larp.exe ({0} fichiers extraits dans {1}).',
   'The downloaded archive held none of LarpCeption\'s files':
     'L’archive téléchargée ne contenait aucun fichier de LarpCeption.',
+  'DLSS 5 installed': 'DLSS 5 installé',
+  'DLSS 5 installed in the game folder.': 'DLSS 5 installé dans le dossier du jeu.',
+  'DLSS 5 removed': 'DLSS 5 retiré',
+  'DLSS 5 removed from the game folder.': 'DLSS 5 retiré du dossier du jeu.',
+  'DLSS 5 replaces the upscaler with the leaked neural build: ReShade plus the DLSS5-Feeder add-on, with LumeniteFX supplying the motion vectors. The launcher installs it itself, straight into the game folder — ReShade becomes dxgi.dll, the effects go under reshade-shaders\\. In game, F6 toggles neural rendering and F10 opens ReShade\'s own settings. Needs an RTX card.':
+    'DLSS 5 remplace l’upscaler par le build neuronal : ReShade, l’add-on DLSS5-Feeder et LumeniteFX pour les vecteurs de mouvement. Le launcher l’installe lui-même, directement dans le dossier du jeu — ReShade devient dxgi.dll, les effets vont dans reshade-shaders\\. En jeu, F6 active/désactive le rendu neuronal et F10 ouvre les réglages de ReShade. Nécessite une carte RTX.',
+  'DLSS 5 was not installed by this launcher; there is nothing to remove':
+    'DLSS 5 n’a pas été installé par ce launcher ; il n’y a rien à retirer.',
+  'DLSS5-Feeder downloaded': 'DLSS5-Feeder téléchargé',
+  'DLSS5-Feeder {0} publishes no zip': 'DLSS5-Feeder {0} ne publie aucun zip',
+  'Downloading DLSS5-Feeder…': 'Téléchargement de DLSS5-Feeder…',
+  'Downloading LumeniteFX…': 'Téléchargement de LumeniteFX…',
+  'Downloading ReShade…': 'Téléchargement de ReShade…',
+  'Downloading {0}…': 'Téléchargement de {0}…',
+  'Install DLSS 5': 'Installer DLSS 5',
+  'Installed ({0} files) · Feeder {1} · ReShade {2} · {3}':
+    'Installé ({0} fichiers) · Feeder {1} · ReShade {2} · {3}',
+  'LumeniteFX downloaded': 'LumeniteFX téléchargé',
+  'Neural rendering (DLSS 5)': 'Rendu neuronal (DLSS 5)',
+  'Not installed.': 'Non installé.',
+  'Not installed. About 60 MB of downloads; data\\ and cache\\ are left alone.':
+    'Non installé. Environ 60 Mo à télécharger ; data\\ et cache\\ ne sont pas touchés.',
+  'ReShade downloaded': 'ReShade téléchargé',
+  'ReShade {0} in place': 'ReShade {0} en place',
+  'Reading the game folder…': 'Lecture du dossier du jeu…',
+  'Refusing to download {0} from an unknown host':
+    'Téléchargement de {0} refusé depuis un hôte inconnu',
+  'Reinstall': 'Réinstaller',
+  'Remove': 'Retirer',
+  'Set the LarpCeption executable before installing DLSS 5 ({0})':
+    'Choisis l’exécutable LarpCeption avant d’installer DLSS 5 ({0}).',
+  'The LumeniteFX archive layout changed: no lumenite_*.fx shader in it':
+    'La disposition de l’archive LumeniteFX a changé : aucun shader lumenite_*.fx dedans.',
+  'The game executable is missing: {0}': 'L’exécutable du jeu est introuvable : {0}',
+  'The zip holds no {0}': 'Le zip ne contient pas {0}',
+  'The {0} download returned HTTP {1}': 'Le téléchargement de {0} a renvoyé HTTP {1}',
+  '{0} already exists and is not ReShade (DXVK, Special K, another injector?). Move it away first.':
+    '{0} existe déjà et n’est pas ReShade (DXVK, Special K, un autre injecteur ?). Déplace-le d’abord.',
+  '{0} file(s) removed': '{0} fichier(s) retirés',
+  '{0} file(s) were deleted since the install; install again to put them back.':
+    '{0} fichier(s) ont été supprimés depuis l’installation ; réinstalle pour les remettre.',
 }

@@ -283,29 +283,57 @@ async fn install_launcher_update(app: AppHandle) -> Reply<()> {
         .map_err(|error| error.to_string())?
 }
 
-/// The DLSS5 One-Click release, and whether the launcher already holds it.
+/// The executable DLSS 5 would be installed beside: the one the launcher runs.
+fn dlss5_exe(base: &Path) -> Result<PathBuf> {
+    let config = Config::load(base)?;
+    let exe = config.paths.larp_exe.clone();
+    ensure!(
+        exe.is_file(),
+        "Set the LarpCeption executable before installing DLSS 5 ({})",
+        exe.display()
+    );
+    Ok(exe)
+}
+
+/// What DLSS 5 looks like for the game the launcher runs. No network: the
+/// answer comes from the files next to `larp.exe` and the launcher's marker.
 #[tauri::command]
 async fn check_dlss5(state: State<'_, Launcher>) -> Reply<dlss5::Dlss5Info> {
     let base = state.base.clone();
-    async_runtime::spawn_blocking(move || reply(dlss5::check(&base)))
-        .await
-        .map_err(|error| error.to_string())?
+    async_runtime::spawn_blocking(move || {
+        reply((|| {
+            let exe = dlss5_exe(&base)?;
+            dlss5::check(&exe)
+        })())
+    })
+    .await
+    .map_err(|error| error.to_string())?
 }
 
-/// Fetches DLSS5 One-Click when needed and opens it on the game's folder, so
-/// its Setup page is already pointed at LarpCeption.
+/// Installs DLSS 5 in the game folder: ReShade, the Feeder add-on, LumeniteFX
+/// and their ini files. The launcher does the install itself; nothing external
+/// is downloaded and run.
 #[tauri::command]
-async fn launch_dlss5(state: State<'_, Launcher>) -> Reply<String> {
+async fn install_dlss5(app: AppHandle, state: State<'_, Launcher>) -> Reply<dlss5::Dlss5Info> {
     let base = state.base.clone();
     async_runtime::spawn_blocking(move || {
         reply((|| {
-            let config = Config::load(&base)?;
-            let install = process::runtime_dir(&config.paths.larp_exe)
-                .ok()
-                .and_then(|bin| bin.parent().map(Path::to_path_buf))
-                .or_else(|| config.paths.data_dir.parent().map(Path::to_path_buf))
-                .context("Set the LarpCeption executable before opening DLSS 5")?;
-            dlss5::run(&base, &install)
+            let exe = dlss5_exe(&base)?;
+            dlss5::install(&base, &exe, Some(&app))
+        })())
+    })
+    .await
+    .map_err(|error| error.to_string())?
+}
+
+/// Removes exactly the files the launcher's own install placed.
+#[tauri::command]
+async fn remove_dlss5(app: AppHandle, state: State<'_, Launcher>) -> Reply<String> {
+    let base = state.base.clone();
+    async_runtime::spawn_blocking(move || {
+        reply((|| {
+            let exe = dlss5_exe(&base)?;
+            dlss5::uninstall(&exe, Some(&app))
         })())
     })
     .await
@@ -495,7 +523,8 @@ fn main() {
             check_launcher_update,
             install_launcher_update,
             check_dlss5,
-            launch_dlss5,
+            install_dlss5,
+            remove_dlss5,
             install_larpception,
             cpu_info,
             open_logs,

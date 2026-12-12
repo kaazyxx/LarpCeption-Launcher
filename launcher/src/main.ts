@@ -1658,38 +1658,63 @@ function renderDlssRuntimeCallouts(): string {
 }
 
 /**
- * DLSS 5: the launcher fetches faisalkindi's DLSS5 One-Click, checks it
- * against the published SHA-256 and opens it. Nothing is patched by the
- * launcher itself — the tool's own Setup page does the install.
+ * DLSS 5, installed by the launcher itself: ReShade as `dxgi.dll`, the
+ * DLSS5-Feeder add-on, LumeniteFX and their ini files. Nothing external is
+ * downloaded and run, and `data\` and `cache\` are never touched.
  */
 function renderDlss5Section(): string {
   const info = dlss5Info
   const busy = dlss5Loading || dlss5Busy
-  let status = 'DLSS5 One-Click is fetched, checked against its SHA-256, then opened.'
+  let status = t('Not installed.')
   if (dlss5Loading) {
-    status = 'Checking the newest DLSS5 One-Click release…'
+    status = t('Reading the game folder…')
   } else if (info?.problem) {
-    status = `Unavailable: ${info.problem}`
+    status = t('Unavailable: {0}', translateText(info.problem))
+  } else if (info?.installed) {
+    const when = info.installedAt ? new Date(info.installedAt * 1000).toLocaleDateString() : ''
+    status = t(
+      'Installed ({0} files) · Feeder {1} · ReShade {2} · {3}',
+      info.files.length,
+      info.feederVersion ?? '?',
+      info.reshadeVersion ?? '?',
+      when,
+    )
   } else if (info) {
-    const size = info.assetSize ? ` · ${formatBytes(info.assetSize)}` : ''
-    const hash = info.assetSha256 ? ` · SHA-256 ${info.assetSha256.slice(0, 12)}…` : ''
-    status = info.toolReady
-      ? `v${info.latestVersion} is downloaded${size}${hash} · open it, Add a folder, then Install.`
-      : `v${info.latestVersion} will be downloaded${size}${hash}, verified, then opened.`
+    status = t('Not installed. About 60 MB of downloads; data\\ and cache\\ are left alone.')
   }
-  const label = info?.toolReady ? 'Open DLSS 5' : 'Download and open'
+  const missing =
+    info && info.missing.length > 0
+      ? `<p class="setting-desc">${esc(
+          t(
+            '{0} file(s) were deleted since the install; install again to put them back.',
+            String(info.missing.length),
+          ),
+        )}</p>`
+      : ''
+  const label = info?.installed ? t('Reinstall') : t('Install DLSS 5')
+  const removeButton = info?.installed
+    ? `<button type="button" class="btn sm" data-action="dlss5-remove"${busy ? ' disabled' : ''}>
+              ${icons.revert}<span>${esc(t('Remove'))}</span>
+            </button>`
+    : ''
   return `
     <div class="adv-section">
-      <h3 class="adv-section-title">DLSS 5 — Neural Rendering</h3>
-      <p class="adv-section-hint">DLSS 5 replaces the upscaler with the leaked neural build: ReShade plus the RenoDX DLSS 5 add-on, set up by DLSS5 One-Click (faisalkindi). The launcher fetches that tool, checks its SHA-256 and opens it — in its window use Add a folder, pick the game folder, then Install. F6 toggles neural rendering in game. Needs an RTX card; the game's own DLSS is optional.</p>
+      <h3 class="adv-section-title">${esc(t('DLSS 5 — Neural Rendering'))}</h3>
+      <p class="adv-section-hint">${esc(
+        t(
+          "DLSS 5 replaces the upscaler with the leaked neural build: ReShade plus the DLSS5-Feeder add-on, with LumeniteFX supplying the motion vectors. The launcher installs it itself, straight into the game folder — ReShade becomes dxgi.dll, the effects go under reshade-shaders\\. In game, F6 toggles neural rendering and F10 opens ReShade's own settings. Needs an RTX card.",
+        ),
+      )}</p>
       <div class="flat-rows">
         <div class="setting-row">
           <div class="setting-info">
-            <div class="setting-label-row"><span class="setting-label">DLSS5 One-Click</span></div>
-            <p class="setting-desc">${esc(status)}</p>
+            <div class="setting-label-row"><span class="setting-label">${esc(t('Neural rendering (DLSS 5)'))}</span></div>
+            <p class="setting-desc" data-dlss5-stage>${esc(status)}</p>
+            ${missing}
           </div>
           <div class="setting-control-cell">
-            <button type="button" class="btn sm primary" data-action="dlss5-run"${busy || Boolean(info?.problem) ? ' disabled' : ''}>
+            ${removeButton}
+            <button type="button" class="btn sm primary" data-action="dlss5-install"${busy || Boolean(info?.problem) ? ' disabled' : ''}>
               ${icons.download}<span>${esc(label)}</span>
             </button>
           </div>
@@ -4469,8 +4494,11 @@ async function runAction(name: string, triggerBtn?: HTMLButtonElement): Promise<
     case 'install-launcher-update':
       await installLauncherUpdate()
       break
-    case 'dlss5-run':
-      await launchDlss5()
+    case 'dlss5-install':
+      await installDlss5()
+      break
+    case 'dlss5-remove':
+      await removeDlss5()
       break
     case 'dismiss-launcher-update':
       launcherDismissed = true
@@ -4763,13 +4791,30 @@ async function refreshDlss5(): Promise<void> {
   }
 }
 
-async function launchDlss5(): Promise<void> {
+async function installDlss5(): Promise<void> {
   if (dlss5Busy) return
   dlss5Busy = true
   drawSettingsTabContent()
   try {
-    const message = await invoke<string>('launch_dlss5')
-    setNotice(`${translateText(message)} ${t('In its window: Add a folder, pick the game folder, then Install.')}`)
+    dlss5Info = await invoke<Dlss5Info>('install_dlss5')
+    setNotice(t('DLSS 5 installed in the game folder.'))
+    dlss5Checked = false
+    await refreshDlss5()
+  } catch (error) {
+    setNotice(error, true)
+  } finally {
+    dlss5Busy = false
+    drawSettingsTabContent()
+  }
+}
+
+async function removeDlss5(): Promise<void> {
+  if (dlss5Busy) return
+  dlss5Busy = true
+  drawSettingsTabContent()
+  try {
+    await invoke<string>('remove_dlss5')
+    setNotice(t('DLSS 5 removed from the game folder.'))
     dlss5Checked = false
     await refreshDlss5()
   } catch (error) {
@@ -5406,6 +5451,10 @@ async function main(): Promise<void> {
     listen<UpdateProgress>('launcher-update-progress', ({ payload }) => {
       launcherProgress = payload
       drawUpdateUi()
+    }),
+    listen<UpdateProgress>('dlss5-progress', ({ payload }) => {
+      const line = document.querySelector<HTMLElement>('[data-dlss5-stage]')
+      if (line) line.textContent = translateText(payload.message)
     }),
   ])
 

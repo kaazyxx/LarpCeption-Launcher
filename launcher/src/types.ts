@@ -127,13 +127,13 @@ export interface LauncherUpdate {
 }
 
 export interface Dlss5Info {
-  latestVersion: string
-  assetUrl: string | null
-  assetSize: number | null
-  assetSha256: string | null
-  toolPath: string
-  toolVersion: string | null
-  toolReady: boolean
+  exe: string | null
+  installed: boolean
+  feederVersion: string | null
+  reshadeVersion: string | null
+  installedAt: number | null
+  files: string[]
+  missing: string[]
   problem: string | null
 }
 
