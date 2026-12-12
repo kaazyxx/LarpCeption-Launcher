@@ -70,6 +70,8 @@ pub struct LaunchOptions {
     pub dstorage_cache_gb: Option<u64>,
     pub use_mfg_unlocker: bool,
     pub mfg_unlocker: PathBuf,
+    pub mod_menu: bool,
+    pub mod_menu_exe: PathBuf,
 }
 
 impl Default for LaunchOptions {
@@ -105,6 +107,8 @@ impl Default for LaunchOptions {
             dstorage_cache_gb: None,
             use_mfg_unlocker: true,
             mfg_unlocker: PathBuf::new(),
+            mod_menu: true,
+            mod_menu_exe: PathBuf::new(),
         }
     }
 }
@@ -191,8 +195,11 @@ impl Config {
             })
             .find(|file| file.is_file())
             .unwrap_or_default();
-        let bindings = from_env("LARP_MNK_BINDINGS").unwrap_or_else(|| {
-            let file = game_dir.join("bindings.ini");
+        let bindings = from_env("LARP_CONTROLS_INI").unwrap_or_else(|| {
+            let file = larp_exe
+                .parent()
+                .map(|dir| dir.join("controls.ini"))
+                .unwrap_or_default();
             if file.is_absolute() && file.is_file() {
                 file
             } else {
@@ -463,8 +470,12 @@ pub fn validate_path(key: &str, path: &Path) -> Result<()> {
                 "Select a shader replacement folder"
             );
         }
-        "bindings" | "mfgUnlocker" => {
-            let ext = if key == "bindings" { "ini" } else { "dll" };
+        "bindings" | "mfgUnlocker" | "modMenuExe" => {
+            let ext = match key {
+                "bindings" => "ini",
+                "mfgUnlocker" => "dll",
+                _ => "exe",
+            };
             ensure!(
                 path.as_os_str().is_empty()
                     || (absolute(path)?.is_file()
@@ -525,6 +536,29 @@ mod tests {
             config.validate().unwrap_err().to_string(),
             "Choose a supported DLSS INT8 mode"
         );
+    }
+
+    #[test]
+    fn mod_menu_path_accepts_an_exe_and_an_empty_value() {
+        let dir = tempfile::tempdir().unwrap();
+        let exe = dir.path().join("Yasmani.exe");
+        std::fs::write(&exe, b"MZ").unwrap();
+        assert!(validate_path("modMenuExe", &exe).is_ok());
+        assert!(validate_path("modMenuExe", Path::new("")).is_ok());
+
+        let dll = dir.path().join("menu.dll");
+        std::fs::write(&dll, b"MZ").unwrap();
+        assert!(validate_path("modMenuExe", &dll).is_err());
+        assert_eq!(
+            validate_path("modMenuExe", &dir.path().join("gone.exe")).unwrap_err().to_string(),
+            "Select an existing .exe file"
+        );
+    }
+
+    #[test]
+    fn mod_menu_is_on_by_default() {
+        assert!(LaunchOptions::default().mod_menu);
+        assert!(LaunchOptions::default().mod_menu_exe.as_os_str().is_empty());
     }
 
     #[test]

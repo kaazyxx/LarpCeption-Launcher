@@ -54,7 +54,7 @@ export const pathFields: PathFieldMeta[] = [
   },
 ]
 
-export type LaunchControlType = 'segmented' | 'select' | 'toggle' | 'integer' | 'decimal' | 'dll'
+export type LaunchControlType = 'segmented' | 'select' | 'toggle' | 'integer' | 'decimal' | 'dll' | 'exe'
 
 export interface LaunchFieldMeta {
   key: keyof LaunchOptions
@@ -80,6 +80,19 @@ export const launchFields: LaunchFieldMeta[] = [
       ['series-s', 'Series S'],
       ['series-x', 'Series X'],
     ],
+  },
+  {
+    key: 'modMenu',
+    label: 'Mod Menu (Yasmani)',
+    description: 'Starts Yasmani.exe with the game so the trainer injects itself; F4 opens it in game. Turn it off to launch a clean game.',
+    control: 'toggle',
+  },
+  {
+    key: 'modMenuExe',
+    label: 'Yasmani Executable',
+    description: 'Path to Yasmani.exe. Leave it blank to keep the mod menu off.',
+    control: 'exe',
+    placeholder: 'Path to Yasmani.exe',
   },
   {
     key: 'useMfgUnlocker',
@@ -285,6 +298,7 @@ export const launchFields: LaunchFieldMeta[] = [
     label: 'Custom MFG-Unlocker DLL',
     description: 'Optional override DLL path. Leave blank to use the built-in verified mfg/MFGUnlocker.dll.',
     control: 'dll',
+    placeholder: 'Auto · uses built-in mfg/MFGUnlocker.dll',
   },
   {
     key: 'ultimateEdition',
@@ -317,95 +331,205 @@ export interface KeybindActionMeta {
 
 export interface KeybindGroupMeta {
   title: string
+  subtitle?: string
   collapsible?: boolean
   actions: KeybindActionMeta[]
 }
 
-export const sprintModeOptions: SegmentedOption[] = [
-  { value: 'tap', label: 'Tap A' },
-  { value: 'holda', label: 'Hold A' },
-  { value: 'click', label: 'Click LS' },
-  { value: 'hold', label: 'Hold LS' },
+export const keybindProfileOptions: SegmentedOption[] = [
+  { value: 'modern', label: 'Modern PC' },
+  { value: 'classic', label: 'Classic PC' },
+  { value: 'custom', label: 'Custom' },
 ]
 
-export const promptStyleOptions: SegmentedOption[] = [
-  { value: 'auto', label: 'Auto (PC)' },
-  { value: 'keys', label: 'PC Keys' },
-  { value: 'xbox', label: 'Xbox' },
-  { value: 'playstation', label: 'PlayStation' },
-]
-
-export const autoCenterOptions: SegmentedOption[] = [
-  { value: 'auto', label: 'Auto (1.5s)' },
-  { value: 'off', label: 'Off' },
-  { value: 'on', label: 'Stock' },
-]
-
+/**
+ * Every action `larp.exe` binds, in the order the editor shows them. The keys
+ * are the engine's own `controls.ini` names — nothing here is invented.
+ */
 export const keybindGroups: KeybindGroupMeta[] = [
   {
-    title: 'Native PC Actions',
+    title: 'Movement',
+    subtitle: 'Walk, run and drive with the same four keys',
     actions: [
-      { key: 'Headlights', label: 'Headlights', pad: 'Native', description: 'Toggles vehicle headlights without ducking (H by default).' },
-      { key: 'QuickThrow', label: 'Quick Throw / Detonate', pad: 'Native', description: 'Throws equipped throwable while aiming and detonates explosives (G by default).' },
-      { key: 'SwitchShoulder', label: 'Swap Camera Shoulder', pad: 'Native', description: 'Swaps left/right aiming shoulder without jumping (X by default).' },
-      { key: 'Dive', label: 'Dive Underwater', pad: 'Native', description: 'Dives underwater while swimming (Ctrl by default).' },
-      { key: 'VehicleAim', label: 'Drive-By Aim', pad: 'Native', description: 'Aims from cars and boats without braking or opening the Weapon Wheel (RMB by default).' },
-      { key: 'Focus', label: 'Focus / Special Ability', pad: 'LS+RS', description: 'Single-button Focus / Special trigger (CapsLock or Mouse4 by default).' },
+      { key: 'move_up', label: 'Forward / Accelerate / Climb', pad: 'LS Up', description: 'Walk forward, run, accelerate a car or boat, or climb in an aircraft.' },
+      { key: 'move_down', label: 'Back / Brake / Descend', pad: 'LS Down', description: 'Walk backward, brake and reverse, or descend in an aircraft.' },
+      { key: 'move_left', label: 'Left / Steer Left', pad: 'LS Left', description: 'Strafe on foot, steer left at the wheel or in the air.' },
+      { key: 'move_right', label: 'Right / Steer Right', pad: 'LS Right', description: 'Strafe on foot, steer right at the wheel or in the air.' },
+      { key: 'sprint', label: 'Sprint / Run', pad: 'A', description: 'Holds the run. A physical pad keeps its own sprint; this key only matters for keyboard play.' },
     ],
   },
   {
-    title: 'Vehicles & Aircraft',
+    title: 'On Foot',
     actions: [
-      { key: 'Handbrake', label: 'Handbrake', pad: 'Car A', description: 'Car handbrake while driving; Space stays Jump on foot and boats.' },
-      { key: 'AircraftYawLeft', label: 'Aircraft Yaw Left', pad: 'Air X', description: 'Rudder yaw left while flying planes, helicopters, or blimps (Q by default).' },
-      { key: 'AircraftYawRight', label: 'Aircraft Yaw Right', pad: 'Air B', description: 'Rudder yaw right while flying planes, helicopters, or blimps (E by default).' },
+      { key: 'confirm', label: 'Confirm / Accept', pad: 'A', description: 'Validates a prompt or a menu entry.' },
+      { key: 'jump', label: 'Jump / Climb / Boat Jump / Handbrake', pad: 'X', description: 'Jumps and climbs on foot, jumps waves in a boat, and is the handbrake in a car. Space in the stock layout.' },
+      { key: 'melee', label: 'Melee / Reload', pad: 'B', description: 'Punches unarmed, reloads with a weapon, and backs out of menus.' },
+      { key: 'reload', label: 'Reload', pad: 'B', description: 'Reloads the equipped weapon without leaving the aim.' },
+      { key: 'cancel', label: 'Cancel / Back', pad: 'B', description: 'Backs out of a menu or cancels the current action.' },
+      { key: 'enter_vehicle', label: 'Enter / Exit Vehicle', pad: 'Y', description: 'Gets in, hijacks, or gets out. Works the same for cars and boats.' },
+      { key: 'interact', label: 'Interact / Context', pad: 'D-Pad Right', description: 'Contextual action: pick up, talk, open, use.' },
+      { key: 'weapon_wheel', label: 'Weapon Wheel', pad: 'LB', description: 'Opens the weapon wheel; the mouse picks the item and the wheel scrolls through it.' },
+      { key: 'cover', label: 'Cover / Vehicle Fire', pad: 'RB', description: 'Takes cover on foot, fires from a car or a boat.' },
+      { key: 'crouch', label: 'Crouch / Horn / Landing Gear', pad: 'LS', description: 'Crouches on foot, sounds the horn at the wheel, works the landing gear in an aircraft.' },
+      { key: 'look_behind', label: 'Look Behind', pad: 'RS', description: 'Looks over the shoulder on foot and at the wheel.' },
+      { key: 'focus', label: 'Focus / Special Ability', pad: 'LS+RS', description: 'Triggers the characters special ability with one key.' },
+      { key: 'walk', label: 'Slow Walk (hold)', pad: '—', description: 'Shrinks the left stick to Walk Scale while held. Unbound by default.' },
     ],
   },
   {
-    title: 'Movement & Sprint',
+    title: 'Camera & Menus',
     actions: [
-      { key: 'MoveUp', label: 'Move Forward / Accelerate', pad: 'LS Up', description: 'Walk, run, or accelerate vehicles forward.' },
-      { key: 'MoveDown', label: 'Move Backward / Brake', pad: 'LS Down', description: 'Walk backward or brake/reverse vehicles.' },
-      { key: 'MoveLeft', label: 'Move Left / Steer Left', pad: 'LS Left', description: 'Strafe or steer left.' },
-      { key: 'MoveRight', label: 'Move Right / Steer Right', pad: 'LS Right', description: 'Strafe or steer right.' },
-      { key: 'Sprint', label: 'Auto-Sprint Key (Optional)', pad: 'Sprint', description: 'Optional extra auto-sprint key (Shift already sprints via A on Classic scheme).' },
+      { key: 'view', label: 'Change Camera', pad: 'View', description: 'Cycles the camera distance and the first-person view.' },
+      { key: 'menu', label: 'Pause Menu', pad: 'Menu', description: 'Opens the pause menu and the map.' },
+      { key: 'pause', label: 'Pause', pad: 'Menu', description: 'A second, dedicated pause key for players who keep Esc for menus.' },
+      { key: 'map', label: 'Map', pad: 'View', description: 'Opens the world map directly.' },
     ],
   },
   {
-    title: 'Combat & Actions',
+    title: 'Triggers',
+    subtitle: 'Left mouse is the right trigger, right mouse the left trigger',
     actions: [
-      { key: 'RT', label: 'Fire / Attack', pad: 'RT', description: 'Primary trigger (shoot on foot, fire in vehicles).' },
-      { key: 'LT', label: 'Aim / Brake', pad: 'LT', description: 'Left trigger (aim on foot, cinematic speed down).' },
-      { key: 'A', label: 'Run / Sprint / Confirm', pad: 'A', description: 'Hold Shift to run/sprint on Classic scheme; Enter confirms menus.' },
-      { key: 'B', label: 'Reload / Cancel / Melee', pad: 'B', description: 'Reload weapon, melee, or go back in menus.' },
-      { key: 'X', label: 'Jump / Climb / Boat Jump', pad: 'X', description: 'Jump, climb, boat jump, or Cinematic Auto Drive.' },
-      { key: 'Y', label: 'Enter / Exit Vehicle', pad: 'Y', description: 'Enter, hijack, or exit vehicles.' },
-      { key: 'LB', label: 'Weapon Wheel', pad: 'LB', description: 'Hold Tab for Weapon Wheel (mouse selects; scroll cycles items).' },
-      { key: 'RB', label: 'Cover / Car Fire', pad: 'RB', description: 'Take cover on foot or fire from vehicles.' },
-      { key: 'LS', label: 'Crouch / Horn / Gear', pad: 'LS', description: 'Crouch on foot, horn in cars, landing gear in aircraft.' },
-      { key: 'RS', label: 'Look Behind', pad: 'RS', description: 'Look behind on foot and in vehicles (C or Middle Click).' },
+      { key: 'aim_key', label: 'Aim / Brake / Reverse', pad: 'LT', description: 'Aims on foot, brakes and reverses at the wheel. Right mouse in the stock layout.' },
+      { key: 'shoot_key', label: 'Fire / Accelerate (Gas)', pad: 'RT', description: 'Fires on foot, accelerates in a car or a boat. Left mouse in the stock layout.' },
     ],
   },
   {
-    title: 'Menus & D-Pad',
+    title: 'D-Pad',
     actions: [
-      { key: 'Menu', label: 'Pause Menu', pad: 'Menu', description: 'Opens the game pause menu and map.' },
-      { key: 'View', label: 'Change Camera', pad: 'View', description: 'Cycles camera distance and first-person view.' },
-      { key: 'DpadUp', label: 'D-Pad Up / Phone', pad: 'D-Up', description: 'Opens phone / navigates up.' },
-      { key: 'DpadDown', label: 'D-Pad Down', pad: 'D-Down', description: 'Character wheel / radar zoom.' },
-      { key: 'DpadLeft', label: 'D-Pad Left', pad: 'D-Left', description: 'Left contextual action / radio.' },
-      { key: 'DpadRight', label: 'Interact / D-Pad Right', pad: 'D-Right', description: 'Context interact, partner menu, and headlights fallback (E or Right).' },
+      { key: 'dpad_up', label: 'Phone / D-Pad Up', pad: 'D-Up', description: 'Opens the phone on foot.' },
+      { key: 'dpad_down', label: 'Character Wheel / Zoom', pad: 'D-Down', description: 'Character wheel on foot, radar zoom in a vehicle.' },
+      { key: 'dpad_left', label: 'Radio / Vehicle Menu', pad: 'D-Left', description: 'Radio station on foot, indicator or vehicle menu at the wheel.' },
+      { key: 'dpad_right', label: 'Interact / Partner Menu', pad: 'D-Right', description: 'Context interact and the partner menu.' },
     ],
   },
   {
-    title: 'Minigame Right-Stick Controls',
-    collapsible: true,
+    title: 'Vehicles & Boats',
+    subtitle: 'Needs Keyboard Driving on; the on-foot action of the key is replaced at the wheel',
     actions: [
-      { key: 'RightStickMouse', label: 'Hold for Mouse Right-Stick', pad: '360° RS', description: 'Hold Alt to steer the 360° Right Stick with mouse during hotwiring, lockpicking, or fishing (auto-activates in detected minigames).' },
-      { key: 'LookUp', label: 'Right Stick Up', pad: 'RS Up', description: 'Keyboard Right Stick up fallback (I by default).' },
-      { key: 'LookDown', label: 'Right Stick Down', pad: 'RS Down', description: 'Keyboard Right Stick down fallback (K by default).' },
-      { key: 'LookLeft', label: 'Right Stick Left', pad: 'RS Left', description: 'Keyboard Right Stick left fallback (J by default).' },
-      { key: 'LookRight', label: 'Right Stick Right', pad: 'RS Right', description: 'Keyboard Right Stick right fallback (L by default).' },
+      { key: 'horn', label: 'Horn (hold)', pad: 'LS', description: 'Sounds the horn in cars, boats and bikes while Keyboard Driving is on. Unbound by default.' },
+      { key: 'radio_wheel', label: 'Radio / Vehicle Menu (hold)', pad: 'D-Pad Left', description: 'Opens the radio at the wheel. Unbound by default.' },
+      { key: 'headlights', label: 'Headlights', pad: 'B', description: 'Toggles headlights without ducking at the wheel. Unbound by default.' },
+    ],
+  },
+  {
+    title: 'Puzzle Drag',
+    subtitle: 'Hold the key and move the mouse; the stick stays where you leave it',
+    actions: [
+      { key: 'left_stick_drag', label: 'Left Stick Drag', pad: 'LS drag', description: 'Slides, drags, turns and dials with the mouse. The camera pauses while held. Unbound in Modern, MB4 in Classic.' },
+      { key: 'right_stick_drag', label: 'Right Stick Drag', pad: 'RS drag', description: 'Same for puzzles that ask for the right stick. Unbound in Modern, MB5 in Classic.' },
+    ],
+  },
+  {
+    title: 'Aircraft (Pilot Seat)',
+    subtitle: 'Planes and helicopters; NumLock on for the numpad keys',
+    actions: [
+      { key: 'flight_throttle_up', label: 'Throttle Up / Climb', pad: 'RT', description: 'Increases throttle and climbs. Num + in the Classic layout.' },
+      { key: 'flight_throttle_down', label: 'Throttle Down / Descend', pad: 'LT', description: 'Cuts throttle and descends. Num - in the Classic layout.' },
+      { key: 'flight_yaw_left', label: 'Yaw Left', pad: 'X', description: 'Rudder left.' },
+      { key: 'flight_yaw_right', label: 'Yaw Right', pad: 'B', description: 'Rudder right.' },
+      { key: 'flight_pitch_down', label: 'Nose Down', pad: 'LS Up', description: 'Pushes the nose down.' },
+      { key: 'flight_pitch_up', label: 'Nose Up', pad: 'LS Down', description: 'Pulls the nose up.' },
+      { key: 'flight_roll_left', label: 'Roll Left', pad: 'LS Left', description: 'Banks left.' },
+      { key: 'flight_roll_right', label: 'Roll Right', pad: 'LS Right', description: 'Banks right.' },
+      { key: 'flight_fire', label: 'Fire Aircraft Weapons', pad: 'RB', description: 'Fires whatever the aircraft carries.' },
+      { key: 'flight_gear', label: 'Landing Gear', pad: 'LS', description: 'Retracts and lowers the landing gear.' },
+    ],
+  },
+]
+
+/** Read-only reference: what each context does in the game itself. */
+export interface ReferenceRow {
+  action: string
+  keys: string
+}
+
+export interface ReferenceGroup {
+  title: string
+  rows: ReferenceRow[]
+}
+
+export const controlsReference: ReferenceGroup[] = [
+  {
+    title: 'On foot',
+    rows: [
+      { action: 'Move / strafe', keys: 'W A S D' },
+      { action: 'Run / sprint', keys: 'Shift' },
+      { action: 'Jump / climb', keys: 'Space' },
+      { action: 'Crouch / stealth', keys: 'Ctrl' },
+      { action: 'Take cover', keys: 'Q / MB5' },
+      { action: 'Aim', keys: 'Right mouse / Z' },
+      { action: 'Fire', keys: 'Left mouse / X' },
+      { action: 'Melee', keys: 'R / MMB' },
+      { action: 'Reload', keys: 'R' },
+      { action: 'Weapon wheel', keys: 'Tab / MB4' },
+      { action: 'Cycle weapon', keys: 'Wheel ↑ ↓' },
+      { action: 'Interact', keys: 'E' },
+      { action: 'Enter / exit vehicle', keys: 'F' },
+      { action: 'Look behind', keys: 'C / MMB' },
+      { action: 'Focus / special', keys: 'Caps Lock' },
+      { action: 'Phone', keys: '1 / Arrow Up' },
+      { action: 'Character wheel', keys: '2 / Arrow Down' },
+      { action: 'Camera', keys: 'V' },
+      { action: 'Pause', keys: 'Esc / P' },
+      { action: 'Map', keys: 'M' },
+    ],
+  },
+  {
+    title: 'Cars & bikes',
+    rows: [
+      { action: 'Accelerate', keys: 'W / Left mouse' },
+      { action: 'Brake / reverse', keys: 'S / Right mouse' },
+      { action: 'Steer', keys: 'A D' },
+      { action: 'Handbrake', keys: 'Space' },
+      { action: 'Horn (hold)', keys: 'Bind Horn' },
+      { action: 'Headlights', keys: 'Bind Headlights' },
+      { action: 'Radio / vehicle menu', keys: 'Q (context)' },
+      { action: 'Drive-by aim', keys: 'Right mouse' },
+      { action: 'Fire from vehicle', keys: 'Q / RB' },
+      { action: 'Cinematic auto-drive', keys: 'Space (context)' },
+      { action: 'Look behind', keys: 'C / MMB' },
+    ],
+  },
+  {
+    title: 'Boats',
+    rows: [
+      { action: 'Throttle', keys: 'W / Left mouse' },
+      { action: 'Reverse', keys: 'S / Right mouse' },
+      { action: 'Steer', keys: 'A D' },
+      { action: 'Boat jump', keys: 'Space (X)' },
+      { action: 'Horn (hold)', keys: 'Bind Horn' },
+      { action: 'Headlights', keys: 'Bind Headlights' },
+      { action: 'Radio / vehicle menu', keys: 'Bind Radio / Q (context)' },
+      { action: 'Drive-by aim', keys: 'Right mouse' },
+      { action: 'Enter / exit', keys: 'F' },
+      { action: 'Look behind', keys: 'C / MMB' },
+    ],
+  },
+  {
+    title: 'Aircraft',
+    rows: [
+      { action: 'Throttle up / climb', keys: 'Bind Throttle Up (Num +)' },
+      { action: 'Throttle down / descend', keys: 'Bind Throttle Down (Num -)' },
+      { action: 'Yaw left / right', keys: 'Q E (Num 7 / 9)' },
+      { action: 'Nose down / up', keys: 'W S (Num 8 / 5)' },
+      { action: 'Roll left / right', keys: 'A D (Num 4 / 6)' },
+      { action: 'Fire', keys: 'Space (Num 0)' },
+      { action: 'Landing gear', keys: 'G' },
+      { action: 'Mouse flight', keys: 'Flight mouse option' },
+    ],
+  },
+  {
+    title: 'Minigames & larp',
+    rows: [
+      { action: 'Puzzle drag', keys: 'Hold drag key + mouse' },
+      { action: 'Larp settings', keys: 'F10' },
+      { action: 'Performance overlay', keys: 'F9' },
+      { action: 'Borderless toggle', keys: 'Alt + Enter' },
+      { action: 'On-foot mode toggle', keys: 'F5' },
+      { action: 'Cursor lock toggle', keys: 'F6' },
+      { action: 'First person toggle', keys: 'F7' },
+      { action: 'Camera auto-center', keys: 'F8' },
+      { action: 'Aim sensitivity - / +', keys: '[ ]' },
     ],
   },
 ]
@@ -458,7 +582,7 @@ export const upscalingTabFields: string[] = [
 ]
 
 /** Game & everyday paths tab (launch preference + core user directories). */
-export const gameTabLaunchFields: string[] = ['gameLanguage', 'autoMinimize', 'skipIntro', 'weatherFix']
+export const gameTabLaunchFields: string[] = ['modMenu', 'modMenuExe', 'gameLanguage', 'autoMinimize', 'skipIntro', 'weatherFix']
 export const gameTabPathKeys: (keyof Paths)[] = ['gameDir', 'larpExe', 'dataDir', 'cacheDir', 'bindings']
 
 /** Advanced tuning fields moved cleanly out of everyday tabs. */

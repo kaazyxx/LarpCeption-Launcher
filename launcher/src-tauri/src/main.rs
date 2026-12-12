@@ -1,5 +1,6 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod advice;
 mod bindings;
 mod config;
 mod hardware;
@@ -91,13 +92,18 @@ fn save_settings(state: State<'_, Launcher>, data_dir: PathBuf, changes: Values)
 }
 
 #[tauri::command]
+fn pc_recommendation(current: std::collections::BTreeMap<String, String>) -> advice::Recommendation {
+    advice::recommend(&current)
+}
+
+#[tauri::command]
 fn load_bindings(
     state: State<'_, Launcher>,
     bindings_path: PathBuf,
-    game_dir: PathBuf,
+    larp_exe: PathBuf,
 ) -> Reply<bindings::BindingsPayload> {
     let _lock = state.settings_io.lock().unwrap();
-    let target = bindings::resolve_path(&bindings_path, &game_dir, &state.base);
+    let target = bindings::resolve_path(&bindings_path, &larp_exe, &state.base);
     reply(bindings::load(&target))
 }
 
@@ -105,11 +111,11 @@ fn load_bindings(
 fn save_bindings(
     state: State<'_, Launcher>,
     bindings_path: PathBuf,
-    game_dir: PathBuf,
+    larp_exe: PathBuf,
     bindings: bindings::Bindings,
 ) -> Reply<bindings::BindingsPayload> {
     let _lock = state.settings_io.lock().unwrap();
-    let target = bindings::resolve_path(&bindings_path, &game_dir, &state.base);
+    let target = bindings::resolve_path(&bindings_path, &larp_exe, &state.base);
     reply(bindings::save(&target, bindings))
 }
 
@@ -117,10 +123,10 @@ fn save_bindings(
 fn reset_bindings(
     state: State<'_, Launcher>,
     bindings_path: PathBuf,
-    game_dir: PathBuf,
+    larp_exe: PathBuf,
 ) -> Reply<bindings::BindingsPayload> {
     let _lock = state.settings_io.lock().unwrap();
-    let target = bindings::resolve_path(&bindings_path, &game_dir, &state.base);
+    let target = bindings::resolve_path(&bindings_path, &larp_exe, &state.base);
     reply(bindings::save(&target, bindings::Bindings::default()))
 }
 
@@ -392,6 +398,7 @@ fn main() {
         .invoke_handler(tauri::generate_handler![
             bootstrap,
             hardware_info,
+            pc_recommendation,
             check_path,
             save_config,
             load_settings,

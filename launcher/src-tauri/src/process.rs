@@ -195,6 +195,22 @@ fn resolve_mfg_unlocker(
     .find(|file| file.is_file()))
 }
 
+/// The mod menu to start once the game is up. A path that no longer exists is
+/// reported in the log and skipped: a stale trainer path must never stop the
+/// game from launching.
+fn resolve_mod_menu(launch: &config::LaunchOptions, output: &mut Output) -> Option<PathBuf> {
+    if !launch.mod_menu || launch.mod_menu_exe.as_os_str().is_empty() {
+        return None;
+    }
+    match config::validate_path("modMenuExe", &launch.mod_menu_exe) {
+        Ok(()) => Some(launch.mod_menu_exe.clone()),
+        Err(error) => {
+            output.note(format!("Mod menu not started: {error}"));
+            None
+        }
+    }
+}
+
 /// The MFG Unlocker's overlay settings, beside the working directory.
 const MFG_UI_INI: &str = "RTX40MFG-UI.ini";
 
@@ -259,7 +275,7 @@ const MANAGED_LARP_ENV_KEYS: &[&str] = &[
     "LARP_FSR_PATH",
     "LARP_XESS_PATH",
     "LARP_STREAMLINE_DIR",
-    "LARP_MNK_BINDINGS",
+    "LARP_CONTROLS_INI",
     "LARP_OVERLAY_THEME",
     "LARP_XESS_FG",
     "LARP_MFG_UNLOCKER",
@@ -381,27 +397,16 @@ fn prepare_command(config: &Config, root: &Path, kind: Kind) -> Result<Command> 
     if let Some(ref dir) = streamline_dir {
         child.env("LARP_STREAMLINE_DIR", dir);
     }
-    let bindings_file = if !paths.bindings.as_os_str().is_empty() {
-        Some(paths.bindings.clone())
+    let controls_file = if !paths.bindings.as_os_str().is_empty() {
+        paths.bindings.clone()
     } else {
-        let candidate = paths.game_dir.join("bindings.ini");
-        if candidate.is_file() {
-            Some(candidate)
-        } else if crate::bindings::save(&candidate, crate::bindings::Bindings::default()).is_ok() {
-            Some(candidate)
-        } else {
-            let fallback = paths.data_dir.join("bindings.ini");
-            if fallback.is_file()
-                || crate::bindings::save(&fallback, crate::bindings::Bindings::default()).is_ok()
-            {
-                Some(fallback)
-            } else {
-                None
-            }
-        }
+        root.join("controls.ini")
     };
-    if let Some(bindings) = bindings_file {
-        child.env("LARP_MNK_BINDINGS", bindings);
+    if !controls_file.is_file() {
+        let _ = crate::bindings::save(&controls_file, crate::bindings::Bindings::default());
+    }
+    if controls_file.is_file() {
+        child.env("LARP_CONTROLS_INI", controls_file);
     }
     child.env("LARP_OVERLAY_THEME", overlay_theme_env(&config.theme));
 
@@ -765,11 +770,21 @@ impl Runner {
                 if run_nvprofile_elevated(&config.paths.larp_exe, root) {
                     let mut recheck = prepare_command(config, root, kind)?;
                     recheck.arg("nv-profile");
-                    return self.execute(recheck, output, false);
+                    return self.execute(recheck, output, false, None);
                 }
             }
         }
-        let report = self.execute(first, output, kind == Kind::Play && config.launch.auto_minimize)?;
+        let mod_menu = if kind == Kind::Play {
+            resolve_mod_menu(&config.launch, output)
+        } else {
+            None
+        };
+        let report = self.execute(
+            first,
+            output,
+            kind == Kind::Play && config.launch.auto_minimize,
+            mod_menu.as_deref(),
+        )?;
         if kind == Kind::Shaders
             && !report.exit.success()
             && report.unknown_prepare
@@ -784,14 +799,20 @@ impl Runner {
                 .arg("translate")
                 .arg(&config.paths.game_dir)
                 .arg("--pipelines");
-            let mut report = self.execute(fallback, output, false)?;
+            let mut report = self.execute(fallback, output, false, None)?;
             report.compatibility_mode = true;
             return Ok(report);
         }
         Ok(report)
     }
 
-    fn execute(&self, mut command: Command, output: &mut Output, minimize_window: bool) -> Result<RunReport> {
+    fn execute(
+        &self,
+        mut command: Command,
+        output: &mut Output,
+        minimize_window: bool,
+        mod_menu: Option<&Path>,
+    ) -> Result<RunReport> {
         let mut active = self.active.lock().unwrap();
         ensure!(!active.cancelled, "Operation canceled");
         let mut child = command.spawn().context("Starting larp.exe")?;
@@ -799,6 +820,21 @@ impl Runner {
         let stderr = child.stderr.take().unwrap();
         active.child = Some(child);
         drop(active);
+
+        // The game is spawning; Yasmani waits for it when started first.
+        if let Some(exe) = mod_menu {
+            let dir = exe.parent().unwrap_or_else(|| Path::new("."));
+            match Command::new(exe)
+                .current_dir(dir)
+                .stdin(Stdio::null())
+                .stdout(Stdio::null())
+                .stderr(Stdio::null())
+                .spawn()
+            {
+                Ok(_) => output.note(format!("Mod menu started • {}", exe.display())),
+                Err(error) => output.note(format!("Could not start the mod menu: {error}")),
+            }
+        }
 
         if output.status.kind == Kind::Play {
             output.message("Game running");

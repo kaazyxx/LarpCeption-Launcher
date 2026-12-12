@@ -8,7 +8,7 @@ import {
   advancedGroup,
   advancedGroups,
   advancedOverrideFields,
-  autoCenterOptions,
+  controlsReference,
   friendlyDescriptions,
   gameTabLaunchFields,
   dualsenseFields,
@@ -17,15 +17,14 @@ import {
   icons,
   isBinarySwitchDef,
   keybindGroups,
+  keybindProfileOptions,
   launchFields,
   pathFields,
   postfxFields,
   worldFields,
-  promptStyleOptions,
   runtimeHighlights,
   segmentedTitleControls,
   settingsTabs,
-  sprintModeOptions,
   upscalingTabFields,
   type LaunchFieldMeta,
   type SegmentedOption,
@@ -47,7 +46,6 @@ import {
   THEME_TOKENS,
 } from './palette'
 import type {
-  AutoCenterMode,
   Bindings,
   BindingsPayload,
   Bootstrap,
@@ -65,13 +63,12 @@ import type {
   PresetId,
   ProcessKind,
   ProcessStatus,
-  PromptStyle,
+  Recommendation,
   RuntimeProgress,
   SaveSource,
   SetupCheck,
   SettingsTab,
   ShaderStats,
-  SprintMode,
   StoredLogLine,
   Tab,
   UpdateInfo,
@@ -183,7 +180,25 @@ let bindingsLoading = false
 let bindingsError: string | undefined
 let bindingsSaveTimer: number | undefined
 let capturingBind: { action: string; index: number | null } | null = null
-let lookKeysOpen = false
+
+/** Boolean fields of `controls.ini` the editor toggles. */
+type BindingToggle =
+  | 'invertY'
+  | 'wheelInvert'
+  | 'keyboardDriving'
+  | 'vehicleAutoCenter'
+  | 'flightMouse'
+  | 'lmbMelee'
+
+/** Numeric fields of `controls.ini` the editor edits. */
+type BindingNumber = 'sensitivity' | 'adsSensitivity' | 'walkScale' | 'stickDragRange'
+
+const BINDING_NUMBER_RANGES: Record<BindingNumber, [number, number]> = {
+  sensitivity: [0.05, 5],
+  adsSensitivity: [0.1, 2],
+  walkScale: [0.1, 0.95],
+  stickDragRange: [50, 5000],
+}
 
 let telemetry: LiveTelemetry = { startedAt: null, fps: null, frameMs: null }
 let shaderStats: ShaderStats = { translated: null, total: null, cached: null, pipelines: null }
@@ -1196,6 +1211,13 @@ function renderQuickGraphicsInner(): string {
           { value: 'series-x', label: 'Series X' },
         ]),
       )}
+      ${row(
+        'Yasmani menu',
+        config.launch.modMenuExe
+          ? 'Starts Yasmani.exe with the game; F4 opens it in game.'
+          : 'Pick Yasmani.exe in Settings → Game & Paths to enable.',
+        `<label class="switch"><input type="checkbox" data-option="modMenu"${config.launch.modMenu ? ' checked' : ''}><span class="switch-track"></span></label>`,
+      )}
       ${row(t('Resolution'), t('Size of the game window.'), renderResolutionSelectHtml('quick-resolution'))}
       ${row(
         t('Upscaler'),
@@ -1404,7 +1426,7 @@ function renderTitleSettingRow(def: Definition): string {
 }
 
 function renderLaunchFieldRow(field: LaunchFieldMeta): string {
-  const id = field.control === 'dll' ? 'path-mfgUnlocker' : 'option-' + field.key
+  const id = 'option-' + field.key
   const val = config.launch[field.key]
   const modified = isLaunchModified(field.key)
   const dim = getFieldDimState(field.key)
@@ -1424,14 +1446,15 @@ function renderLaunchFieldRow(field: LaunchFieldMeta): string {
     }
   }
 
-  if (field.control === 'dll') {
+  if (field.control === 'dll' || field.control === 'exe') {
+    const pathId = 'path-' + field.key
     const strVal = String(val ?? '')
     return `
       <div class="setting-row is-path-row ${modified ? 'is-modified' : ''}" data-row-key="${esc(field.key)}">
         <div class="setting-path-head">
           <div class="setting-info">
             <div class="setting-label-row">
-              <label class="setting-label" for="${id}">${esc(field.label)}</label>
+              <label class="setting-label" for="${pathId}">${esc(field.label)}</label>
               <span class="mod-dot" title="Modified from default"></span>
             </div>
             <p class="setting-desc">${esc(desc)}</p>
@@ -1441,10 +1464,10 @@ function renderLaunchFieldRow(field: LaunchFieldMeta): string {
             title="Clear ${esc(field.label)}" aria-label="Clear ${esc(field.label)}">${icons.revert}</button>
         </div>
         <div class="path-input-group">
-          <input class="input" id="${id}" data-path="mfgUnlocker" spellcheck="false"
-            value="${esc(strVal)}" placeholder="Auto · uses built-in mfg/MFGUnlocker.dll" title="${esc(strVal)}">
-          ${strVal ? `<button type="button" class="btn sm icon-only ghost" data-clear-path="mfgUnlocker" title="Clear override" aria-label="Clear override">${icons.close}</button>` : ''}
-          <button type="button" class="btn sm" data-pick="mfgUnlocker">${icons.folder}<span>Browse</span></button>
+          <input class="input" id="${pathId}" data-path="${esc(field.key)}" spellcheck="false"
+            value="${esc(strVal)}" placeholder="${esc(field.placeholder ?? '')}" title="${esc(strVal)}">
+          ${strVal ? `<button type="button" class="btn sm icon-only ghost" data-clear-path="${esc(field.key)}" title="Clear" aria-label="Clear">${icons.close}</button>` : ''}
+          <button type="button" class="btn sm" data-pick="${esc(field.key)}">${icons.folder}<span>Browse</span></button>
         </div>
       </div>`
   }
@@ -1624,20 +1647,41 @@ function formatKeyLabel(token: string): string {
     Mouse3: 'MMB',
     Mouse4: 'MB4',
     Mouse5: 'MB5',
-    WheelUp: 'Wheel ↑',
-    WheelDown: 'Wheel ↓',
-    CapsLock: 'Caps',
-    Backspace: 'Bksp',
-    Left: '←',
-    Up: '↑',
-    Right: '→',
-    Down: '↓',
+    WHEELUP: 'Wheel \u2191',
+    WHEELDOWN: 'Wheel \u2193',
+    CAPSLOCK: 'Caps',
+    BACKSPACE: 'Bksp',
+    SPACE: 'Space',
+    ENTER: 'Enter',
+    ESC: 'Esc',
+    SHIFT: 'Shift',
+    CTRL: 'Ctrl',
+    ALT: 'Alt',
+    TAB: 'Tab',
+    LEFT: '\u2190',
+    UP: '\u2191',
+    RIGHT: '\u2192',
+    DOWN: '\u2193',
+    NUMADD: 'Num +',
+    NUMSUBTRACT: 'Num -',
+    NUMMULTIPLY: 'Num *',
+    NUMDIVIDE: 'Num /',
+    NUMDECIMAL: 'Num .',
+    NUMENTER: 'Num Ent',
+    PRINTSCREEN: 'PrtSc',
+    SCROLLLOCK: 'ScrLk',
+    PAGEUP: 'PgUp',
+    PAGEDOWN: 'PgDn',
+    INSERT: 'Ins',
+    DELETE: 'Del',
+    HOME: 'Home',
+    END: 'End',
+    PAUSE: 'Pause',
   }
   if (map[token]) return map[token]
+  if (/^NUM[0-9]$/.test(token)) return `Num ${token.slice(3)}`
   if (/^0x[0-9a-f]{2}$/i.test(token)) {
     const code = Number.parseInt(token.slice(2), 16)
-    if (code >= 0x70 && code <= 0x7b) return `F${code - 0x6f}`
-    if (code >= 0x60 && code <= 0x69) return `Num${code - 0x60}`
     const vkNames: Record<number, string> = {
       0x14: 'Caps',
       0x21: 'PgUp',
@@ -1675,29 +1719,41 @@ function domKeyToToken(event: KeyboardEvent): string | null {
   if (/^Digit([0-9])$/.test(code)) return code.slice(5)
   if (key.length === 1 && /^[a-z0-9]$/i.test(key)) return key.toUpperCase()
   const named: Record<string, string> = {
-    Backspace: 'Backspace',
-    Tab: 'Tab',
-    Enter: 'Enter',
-    NumpadEnter: 'Enter',
-    ShiftLeft: 'Shift',
-    ShiftRight: 'Shift',
-    ControlLeft: 'Ctrl',
-    ControlRight: 'Ctrl',
-    AltLeft: 'Alt',
-    AltRight: 'Alt',
-    CapsLock: 'CapsLock',
-    Space: 'Space',
-    ArrowLeft: 'Left',
-    ArrowUp: 'Up',
-    ArrowRight: 'Right',
-    ArrowDown: 'Down',
+    Backspace: 'BACKSPACE',
+    Tab: 'TAB',
+    Enter: 'ENTER',
+    NumpadEnter: 'NUMENTER',
+    ShiftLeft: 'SHIFT',
+    ShiftRight: 'SHIFT',
+    ControlLeft: 'CTRL',
+    ControlRight: 'CTRL',
+    AltLeft: 'ALT',
+    AltRight: 'ALT',
+    CapsLock: 'CAPSLOCK',
+    Space: 'SPACE',
+    Escape: 'ESC',
+    PrintScreen: 'PRINTSCREEN',
+    ScrollLock: 'SCROLLLOCK',
+    Pause: 'PAUSE',
+    ArrowLeft: 'LEFT',
+    ArrowUp: 'UP',
+    ArrowRight: 'RIGHT',
+    ArrowDown: 'DOWN',
   }
   if (named[code]) return named[code]
   if (/^F([1-9]|1[0-2])$/.test(code)) {
     return code
   }
+  const numpad: Record<string, string> = {
+    NumpadAdd: 'NUMADD',
+    NumpadSubtract: 'NUMSUBTRACT',
+    NumpadMultiply: 'NUMMULTIPLY',
+    NumpadDivide: 'NUMDIVIDE',
+    NumpadDecimal: 'NUMDECIMAL',
+  }
+  if (numpad[code]) return numpad[code]
   if (/^Numpad([0-9])$/.test(code)) {
-    return 'Num' + code.slice(6)
+    return 'NUM' + code.slice(6)
   }
   const extraVk: Record<string, number> = {
     CapsLock: 0x14,
@@ -1748,12 +1804,12 @@ async function refreshBindings(notify = false): Promise<void> {
   try {
     const payload = await invoke<BindingsPayload>('load_bindings', {
       bindingsPath: config.paths.bindings,
-      gameDir: config.paths.gameDir,
+      larpExe: config.paths.larpExe,
     })
     bindingsState = payload.bindings
     bindingsPath = payload.path
     bindingsExists = payload.exists
-    if (notify) setNotice('Reloaded bindings.ini from disk.')
+    if (notify) setNotice('Reloaded controls.ini from disk.')
   } catch (error) {
     bindingsError = error instanceof Error ? error.message : String(error)
     if (notify) setNotice(error, true)
@@ -1770,17 +1826,13 @@ async function persistBindings(label = 'Saved'): Promise<void> {
   try {
     const payload = await invoke<BindingsPayload>('save_bindings', {
       bindingsPath: config.paths.bindings,
-      gameDir: config.paths.gameDir,
+      larpExe: config.paths.larpExe,
       bindings: bindingsState,
     })
     bindingsState = payload.bindings
     bindingsPath = payload.path
     bindingsExists = payload.exists
     bindingsError = undefined
-    if (!config.paths.bindings && payload.path) {
-      config.paths.bindings = payload.path
-      await invoke<void>('save_config', { config })
-    }
     flashSaved(label)
   } catch (error) {
     setNotice(error, true)
@@ -1801,6 +1853,9 @@ function commitCapturedKey(token: string): void {
   if (!capturingBind || !bindingsState) return
   const { action, index } = capturingBind
   capturingBind = null
+  // Editing one key freezes the layout: the engine expands a preset itself, so
+  // a single change has to turn the file into a full Custom layout.
+  bindingsState.profile = 'custom'
   const current = [...(bindingsState.keys[action] ?? [])]
   const existingIdx = current.findIndex(k => k.toLowerCase() === token.toLowerCase())
   if (index === null) {
@@ -1900,16 +1955,56 @@ function renderAppearanceSection(): string {
 
 function renderKeybindsTab(): string {
   if (bindingsLoading && !bindingsState) {
-    return `<div class="empty-state">Loading bindings.ini…</div>`
+    return `<div class="empty-state">Loading controls.ini…</div>`
   }
   if (!bindingsState) {
-    return `<div class="empty-state">${esc(bindingsError || 'Could not load bindings.ini.')}
+    return `<div class="empty-state">${esc(bindingsError || 'Could not load controls.ini.')}
       <div style="margin-top:10px"><button type="button" class="btn sm" data-action="reload-bindings">${icons.refresh}<span>Retry</span></button></div>
     </div>`
   }
   const b = bindingsState
-  const aimSliderPct = Math.max(0, Math.min(100, ((b.aimSensitivity - 0.0001) / (0.01 - 0.0001)) * 100))
-  const stickSliderPct = Math.max(0, Math.min(100, ((b.sensitivity - 0.01) / (0.5 - 0.01)) * 100))
+
+  const sensPct = (value: number, min: number, max: number): string =>
+    `${Math.max(0, Math.min(100, ((value - min) / (max - min)) * 100))}%`
+
+  const toggleRow = (key: string, label: string, desc: string, checked: boolean): string => `
+    <div class="setting-row">
+      <div class="setting-info">
+        <div class="setting-label-row"><span class="setting-label">${esc(label)}</span></div>
+        <p class="setting-desc">${esc(desc)}</p>
+      </div>
+      <div class="setting-control-cell">
+        <label class="switch">
+          <input type="checkbox" data-kb-bool="${esc(key)}"${checked ? ' checked' : ''}>
+          <span class="switch-track"></span>
+        </label>
+      </div>
+    </div>`
+
+  const numberRow = (
+    key: string,
+    label: string,
+    desc: string,
+    value: number,
+    min: number,
+    max: number,
+    step: number,
+    unit = '',
+  ): string => `
+    <div class="setting-row">
+      <div class="setting-info">
+        <div class="setting-label-row"><span class="setting-label">${esc(label)}</span></div>
+        <p class="setting-desc">${esc(desc)}</p>
+      </div>
+      <div class="setting-control-cell">
+        <div class="kb-sens-control">
+          <input type="range" class="range" data-kb-range="${esc(key)}" min="${min}" max="${max}" step="${step}"
+            value="${Math.min(max, Math.max(min, value))}" style="--fill:${sensPct(value, min, max)}">
+          <input type="number" class="input num" data-kb-num="${esc(key)}" min="${min}" max="${max}" step="${step}"
+            value="${value}" title="${esc(unit)}">
+        </div>
+      </div>
+    </div>`
 
   const groupsHtml = keybindGroups
     .map(group => {
@@ -1958,210 +2053,112 @@ function renderKeybindsTab(): string {
         })
         .join('')
 
-      if (group.collapsible) {
-        return `
-          <details class="card adv-disclosure" id="kb-look-disclosure"${lookKeysOpen ? ' open' : ''}>
-            <summary>
-              <span class="card-head-left">
-                <span class="card-title">${esc(group.title)}</span>
-                <span class="card-subtitle">Hold Alt + mouse or use I/J/K/L for 360° minigames (hotwiring, lockpicking, fishing)</span>
-              </span>
-              <span class="chevron">${icons.chevron}</span>
-            </summary>
-            <div class="flat-rows inset">${rowsHtml}</div>
-          </details>`
-      }
-
       return `
         <div class="adv-section">
           <h3 class="adv-section-title">${esc(group.title)}</h3>
+          ${group.subtitle ? `<p class="adv-section-hint">${esc(group.subtitle)}</p>` : ''}
           <div class="flat-rows">${rowsHtml}</div>
         </div>`
     })
     .join('')
 
+  const referenceHtml = controlsReference
+    .map(
+      group => `
+      <details class="card adv-disclosure">
+        <summary>
+          <span class="card-head-left">
+            <span class="card-title">${esc(group.title)}</span>
+            <span class="card-subtitle">${group.rows.length} actions</span>
+          </span>
+          <span class="chevron">${icons.chevron}</span>
+        </summary>
+        <div class="flat-rows inset">
+          ${group.rows
+            .map(
+              row => `
+            <div class="setting-row">
+              <div class="setting-info"><div class="setting-label-row"><span class="setting-label">${esc(row.action)}</span></div></div>
+              <div class="setting-control-cell"><span class="kb-ref-keys">${esc(row.keys)}</span></div>
+            </div>`,
+            )
+            .join('')}
+        </div>
+      </details>`,
+    )
+    .join('')
+
   return `
     <div class="kb-toolbar">
       <div class="kb-toolbar-meta">
-        <span class="kb-toolbar-path" title="${esc(bindingsPath)}">${esc(bindingsPath || 'bindings.ini')}${bindingsExists ? '' : ' (will be created on edit)'}</span>
+        <span class="kb-toolbar-path" title="${esc(bindingsPath)}">${esc(bindingsPath || 'controls.ini')}${bindingsExists ? '' : ' (will be created on edit)'}</span>
         <span class="kb-toolbar-hint">Click any binding to rebind with keyboard, mouse buttons (LMB–MB5), or scroll wheel. Esc cancels capture.</span>
       </div>
-      <button type="button" class="btn sm ghost" data-action="reload-bindings" title="Reload bindings.ini from disk">
-        ${icons.refresh}<span>Reload</span>
-      </button>
+      <div class="kb-toolbar-actions">
+        <button type="button" class="btn sm ghost" data-action="reload-bindings" title="Reload controls.ini from disk">
+          ${icons.refresh}<span>Reload</span>
+        </button>
+        <button type="button" class="btn sm ghost" data-action="reset-bindings" title="Back to the stock Modern PC layout">
+          <span>Reset</span>
+        </button>
+      </div>
+    </div>
+
+    <div class="adv-section">
+      <h3 class="adv-section-title">Layout</h3>
+      <div class="flat-rows">
+        <div class="setting-row">
+          <div class="setting-info">
+            <div class="setting-label-row"><span class="setting-label">Controls profile</span></div>
+            <p class="setting-desc">Modern PC is the stock keyboard layout. Classic PC moves sprint, jump, crouch and the vehicle keys onto the keys PC players expect. Editing any key turns the profile into Custom.</p>
+          </div>
+          <div class="setting-control-cell">
+            <div class="segmented" role="radiogroup" aria-label="Controls profile">${keybindProfileOptions
+              .map(
+                opt =>
+                  `<button type="button" class="seg-btn" data-kb-profile="${esc(opt.value)}" aria-pressed="${b.profile === opt.value}">${esc(opt.label)}</button>`,
+              )
+              .join('')}</div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    ${groupsHtml}
+
+    <div class="adv-section">
+      <h3 class="adv-section-title">Mouse &amp; Aim</h3>
+      <div class="flat-rows">
+        ${numberRow('sensitivity', 'Mouse Look Sensitivity', 'How far the camera turns per mouse count (stock 1.0).', b.sensitivity, 0.05, 5, 0.05)}
+        ${numberRow('adsSensitivity', 'Aim-Down-Sights Multiplier', 'Look speed while aiming a weapon. 1.0 leaves it unchanged.', b.adsSensitivity, 0.1, 2, 0.05)}
+        ${numberRow('walkScale', 'Slow Walk Scale', 'Stick length while the Slow Walk key is held (stock 0.4).', b.walkScale, 0.1, 0.95, 0.05)}
+        ${numberRow('stickDragRange', 'Puzzle Drag Range', 'Mouse counts from the centre to a full stick for the puzzle drag keys.', b.stickDragRange, 50, 5000, 10, 'counts')}
+        ${toggleRow('invertY', 'Invert Y-Axis', 'Swaps up and down for mouse look.', b.invertY)}
+        ${toggleRow('wheelInvert', 'Invert Weapon Wheel Scroll', 'Reverses which way the scroll wheel cycles the wheel.', b.wheelInvert)}
+        ${toggleRow('lmbMelee', 'Left Click Punches Unarmed', 'On foot and unarmed, the left mouse button also throws a punch. Never with a weapon out.', b.lmbMelee)}
+      </div>
+    </div>
+
+    <div class="adv-section">
+      <h3 class="adv-section-title">Vehicle &amp; Aircraft</h3>
+      <div class="flat-rows">
+        ${toggleRow('keyboardDriving', 'Keyboard Driving', 'At the wheel of a car, a boat or a bike: W/S are gas and brake, the arrow keys lean, and the Horn, Radio and Headlights keys work. F5 toggles it in game.', b.keyboardDriving)}
+        ${toggleRow('vehicleAutoCenter', 'Vehicle Camera Auto-Center', 'On: the camera stays where you leave it. Off: it swings back on its own. F8 cycles it in game.', b.vehicleAutoCenter)}
+        ${toggleRow('flightMouse', 'Fly With the Mouse', 'In a plane or helicopter cockpit, the mouse flies pitch and roll instead of turning the camera. Needs the aircraft keys bound.', b.flightMouse)}
+      </div>
     </div>
 
     <div class="callout">
       <div class="callout-body">
         <span class="callout-icon">${icons.info}</span>
-        <span class="callout-text"><strong>In-game preset: Classic.</strong> Make sure GTA VI's in-game controller scheme (<strong>Pause → Settings → Controls</strong>) is set to <strong>Classic</strong> so <strong>Shift</strong> sprints, <strong>Ctrl</strong> crouches, <strong>Space</strong> jumps, and PC key prompts match your bindings.</span>
+        <span class="callout-text"><strong>In-game scheme.</strong> Keep GTA VI's own controller scheme on <strong>Default</strong> (Pause → Settings → Controls). The launcher maps your keys onto that scheme, so the on-screen prompts and the actual effects match.</span>
       </div>
     </div>
 
     <div class="adv-section">
-      <h3 class="adv-section-title">DualSense Controller</h3>
-      <div class="flat-rows">${dualsenseFields.map(renderFieldByKey).join('')}</div>
-    </div>
-
-    <div class="adv-section">
-      <h3 class="adv-section-title">Mouse, Aim &amp; Sprint</h3>
-      <div class="flat-rows">
-        <div class="setting-row">
-          <div class="setting-info">
-            <div class="setting-label-row"><span class="setting-label">Native 1:1 Mouse Aim</span></div>
-            <p class="setting-desc">Hooks the game camera for raw 1:1 mouse input without stick acceleration.</p>
-          </div>
-          <div class="setting-control-cell">
-            <label class="switch">
-              <input type="checkbox" data-kb-bool="nativeAim"${b.nativeAim ? ' checked' : ''}>
-              <span class="switch-track"></span>
-            </label>
-          </div>
-        </div>
-
-        <div class="setting-row">
-          <div class="setting-info">
-            <div class="setting-label-row"><span class="setting-label">1:1 Aim Sensitivity</span></div>
-            <p class="setting-desc">Radians per mouse count when Native 1:1 Aim is enabled (default 0.0015).</p>
-          </div>
-          <div class="setting-control-cell">
-            <div class="kb-sens-control">
-              <input type="range" class="range" data-kb-range="aimSensitivity" min="0.0001" max="0.01" step="0.0001"
-                value="${Math.min(0.01, Math.max(0.0001, b.aimSensitivity))}" style="--fill:${aimSliderPct}%">
-              <input type="number" class="input num" data-kb-num="aimSensitivity" min="0.00005" max="0.05" step="0.0001"
-                value="${b.aimSensitivity}">
-            </div>
-          </div>
-        </div>
-
-        <div class="setting-row">
-          <div class="setting-info">
-            <div class="setting-label-row"><span class="setting-label">Stick Look Sensitivity</span></div>
-            <p class="setting-desc">Fallback right-stick deflection per pixel when Native Aim is off or in weapon wheel (default 0.135).</p>
-          </div>
-          <div class="setting-control-cell">
-            <div class="kb-sens-control">
-              <input type="range" class="range" data-kb-range="sensitivity" min="0.01" max="0.5" step="0.005"
-                value="${Math.min(0.5, Math.max(0.01, b.sensitivity))}" style="--fill:${stickSliderPct}%">
-              <input type="number" class="input num" data-kb-num="sensitivity" min="0.005" max="5" step="0.005"
-                value="${b.sensitivity}">
-            </div>
-          </div>
-        </div>
-
-        <div class="setting-row">
-          <div class="setting-info">
-            <div class="setting-label-row"><span class="setting-label">Invert Y-Axis</span></div>
-            <p class="setting-desc">Swaps vertical up and down look direction for 1:1 mouse aim.</p>
-          </div>
-          <div class="setting-control-cell">
-            <label class="switch">
-              <input type="checkbox" data-kb-bool="invertY"${b.invertY ? ' checked' : ''}>
-              <span class="switch-track"></span>
-            </label>
-          </div>
-        </div>
-
-        <div class="setting-row">
-          <div class="setting-info">
-            <div class="setting-label-row"><span class="setting-label">Menu &amp; Map Mouse Cursor</span></div>
-            <p class="setting-desc">Enables hover selection, left/right click, wheel scroll, and map dragging with the mouse.</p>
-          </div>
-          <div class="setting-control-cell">
-            <label class="switch">
-              <input type="checkbox" data-kb-bool="menuMouse"${b.menuMouse ? ' checked' : ''}>
-              <span class="switch-track"></span>
-            </label>
-          </div>
-        </div>
-
-        <div class="setting-row">
-          <div class="setting-info">
-            <div class="setting-label-row"><span class="setting-label">On-Screen Button Prompts</span></div>
-            <p class="setting-desc">Shows PC keyboard key caps matching your bindings.ini, PlayStation symbols, or Xbox icons (applies on next launch).</p>
-          </div>
-          <div class="setting-control-cell">
-            <div class="segmented" role="radiogroup" aria-label="Button Prompts">${promptStyleOptions
-              .map(
-                opt =>
-                  `<button type="button" class="seg-btn" data-kb-prompts="${esc(opt.value)}" aria-pressed="${b.prompts === opt.value}">${esc(opt.label)}</button>`,
-              )
-              .join('')}</div>
-          </div>
-        </div>
-
-        <div class="setting-row">
-          <div class="setting-info">
-            <div class="setting-label-row"><span class="setting-label">Native PC Actions</span></div>
-            <p class="setting-desc">Hooks GTA VI's native control system for H headlights, G quick-throw, X shoulder swap, Ctrl dive, RMB drive-by aim, and 0 ms minigame detection.</p>
-          </div>
-          <div class="setting-control-cell">
-            <label class="switch">
-              <input type="checkbox" data-kb-bool="nativeActions"${b.nativeActions ? ' checked' : ''}>
-              <span class="switch-track"></span>
-            </label>
-          </div>
-        </div>
-
-        <div class="setting-row">
-          <div class="setting-info">
-            <div class="setting-label-row"><span class="setting-label">Scroll-Wheel Weapon Switch</span></div>
-            <p class="setting-desc">Scroll wheel cycles weapons on foot and items inside the Weapon Wheel (Map zoom and Menus unaffected).</p>
-          </div>
-          <div class="setting-control-cell">
-            <label class="switch">
-              <input type="checkbox" data-kb-bool="wheelWeaponSwitch"${b.wheelWeaponSwitch ? ' checked' : ''}>
-              <span class="switch-track"></span>
-            </label>
-          </div>
-        </div>
-
-        <div class="setting-row">
-          <div class="setting-info">
-            <div class="setting-label-row"><span class="setting-label">Per-Seat Keyboard Driving &amp; Aircraft</span></div>
-            <p class="setting-desc">W/S gas &amp; brake, Space handbrake (cars) / boat jump (boats) / Auto Drive (Cinematic), Q/E aircraft yaw. F5 toggles off live.</p>
-          </div>
-          <div class="setting-control-cell">
-            <label class="switch">
-              <input type="checkbox" data-kb-bool="keyboardDriving"${b.keyboardDriving ? ' checked' : ''}>
-              <span class="switch-track"></span>
-            </label>
-          </div>
-        </div>
-
-        <div class="setting-row">
-          <div class="setting-info">
-            <div class="setting-label-row"><span class="setting-label">Vehicle Camera Auto-Center</span></div>
-            <p class="setting-desc">Auto holds the camera free for 1.5s after mouse motion (GTA V PC feel). F8 cycles live in-game.</p>
-          </div>
-          <div class="setting-control-cell">
-            <div class="segmented" role="radiogroup" aria-label="Vehicle Camera Auto-Center">${autoCenterOptions
-              .map(
-                opt =>
-                  `<button type="button" class="seg-btn" data-kb-autocenter="${esc(opt.value)}" aria-pressed="${b.vehicleAutoCenter === opt.value}">${esc(opt.label)}</button>`,
-              )
-              .join('')}</div>
-          </div>
-        </div>
-
-        <div class="setting-row">
-          <div class="setting-info">
-            <div class="setting-label-row"><span class="setting-label">Sprint Mode</span></div>
-            <p class="setting-desc">Only used if you bind an extra Auto-Sprint key (Shift already sprints on Classic via A).</p>
-          </div>
-          <div class="setting-control-cell">
-            <div class="segmented" role="radiogroup" aria-label="Sprint Mode">${sprintModeOptions
-              .map(
-                opt =>
-                  `<button type="button" class="seg-btn" data-kb-sprint="${esc(opt.value)}" aria-pressed="${b.sprintMode === opt.value}">${esc(opt.label)}</button>`,
-              )
-              .join('')}</div>
-          </div>
-        </div>
-      </div>
-    </div>
-
-    ${groupsHtml}`
+      <h3 class="adv-section-title">Reference — what each key does in game</h3>
+      ${referenceHtml}
+    </div>`
 }
 
 function drawSettingsTabContent(): void {
@@ -3206,18 +3203,28 @@ async function refreshSettings(report = false): Promise<void> {
   }
 }
 
-async function changePath(key: keyof Paths | 'mfgUnlocker', value: string): Promise<void> {
-  const previous = key === 'mfgUnlocker' ? config.launch.mfgUnlocker : config.paths[key]
+type LaunchPathKey = 'mfgUnlocker' | 'modMenuExe'
+type AnyPathKey = keyof Paths | LaunchPathKey
+
+function isLaunchPath(key: AnyPathKey): key is LaunchPathKey {
+  return key === 'mfgUnlocker' || key === 'modMenuExe'
+}
+
+async function changePath(key: AnyPathKey, value: string): Promise<void> {
+  const previous = isLaunchPath(key) ? config.launch[key] : config.paths[key]
   if (value === previous) return
   const input = el<HTMLInputElement>('path-' + key)
   try {
     await invoke<void>('check_path', { key, path: value })
     if (key === 'dataDir') await flushSettingWrites()
-    if (key === 'mfgUnlocker') config.launch.mfgUnlocker = value
+    if (isLaunchPath(key)) config.launch[key] = value
     else config.paths[key] = value
     if (input) input.value = input.title = value
     setNotice()
-    await saveConfig(key === 'mfgUnlocker' ? 'Custom MFG DLL' : pathFields.find(f => f.key === key)?.label)
+    const label = isLaunchPath(key)
+      ? launchFields.find(f => f.key === key)?.label
+      : pathFields.find(f => f.key === key)?.label
+    await saveConfig(label)
 
     if (key === 'dataDir') {
       settingsRequest++
@@ -3241,19 +3248,20 @@ async function changePath(key: keyof Paths | 'mfgUnlocker', value: string): Prom
     if (tab === 'Settings') drawSettingsTabContent()
     await refreshReady()
   } catch (error) {
-    if (input && (key === 'mfgUnlocker' ? config.launch.mfgUnlocker : config.paths[key]) === previous) {
+    if (input && (isLaunchPath(key) ? config.launch[key] : config.paths[key]) === previous) {
       input.value = previous
     }
     setNotice(error, true)
   }
 }
 
-async function pickPath(key: keyof Paths | 'mfgUnlocker'): Promise<void> {
-  const field = pathFields.find(f => f.key === key)
-  const ext = key === 'mfgUnlocker' ? 'dll' : field?.ext
-  const current = key === 'mfgUnlocker' ? config.launch.mfgUnlocker : config.paths[key]
+async function pickPath(key: AnyPathKey): Promise<void> {
+  const pathField = pathFields.find(f => f.key === key)
+  const launchField = isLaunchPath(key) ? launchFields.find(f => f.key === key) : undefined
+  const ext = key === 'mfgUnlocker' ? 'dll' : key === 'modMenuExe' ? 'exe' : pathField?.ext
+  const current = isLaunchPath(key) ? config.launch[key] : config.paths[key]
   const chosen = await open({
-    title: 'Select ' + (field?.label ?? 'MFG-Unlocker DLL'),
+    title: 'Select ' + (launchField?.label ?? pathField?.label ?? 'File'),
     directory: !ext,
     multiple: false,
     defaultPath: current || undefined,
@@ -3583,14 +3591,77 @@ let setupBusy: string | null = null
 let setupResults: Record<string, string> = {}
 let saveSources: SaveSource[] | null = null
 let savesExtra: string | null = null
+let recommendation: Recommendation | undefined
+let recBusy = false
 
-/** Mirrors `pcsetup::recommended_preset` (Rust): console and texture detail by VRAM. */
-function recommendedPreset(): { console: string; texture: string } | null {
-  const gb = (hardware?.vramBytes ?? 0) / 2 ** 30
-  if (gb <= 0) return null
-  if (gb < 7) return { console: 'series-s', texture: '2 levels down' }
-  if (gb < 11) return { console: 'series-s', texture: 'default' }
-  return null
+/** The values in effect now, keyed the way `advice.rs` reads them. */
+function recommendationInput(): Record<string, string> {
+  const current: Record<string, string> = {}
+  for (const key of [
+    'upscaler',
+    'frame_generation',
+    'texture_detail',
+    'reflex',
+    'frame_rate',
+  ]) {
+    const value = settingValue(key)
+    if (value) current[key] = value
+  }
+  current['launch.resolution'] = config.launch.resolution
+  current['launch.console'] = config.launch.console
+  current['launch.rt'] = config.launch.rt
+  return current
+}
+
+async function refreshRecommendation(): Promise<void> {
+  try {
+    recommendation = await invoke<Recommendation>('pc_recommendation', {
+      current: recommendationInput(),
+    })
+  } catch (error) {
+    recommendation = undefined
+    setNotice(error, true)
+  }
+}
+
+/** Apply one line of the recommendation. `launch.` keys touch the launcher's
+ *  own launch options; everything else is a title setting. */
+async function applyRecommendationItem(key: string): Promise<void> {
+  const item = recommendation?.items.find(entry => entry.key === key)
+  if (!item || recBusy) return
+  recBusy = true
+  if (tab === 'Setup') renderPane()
+  try {
+    if (key === 'launch.resolution') {
+      config.launch.resolution = item.recommended
+      await saveConfig('Resolution: ' + item.recommended)
+    } else if (key === 'launch.console') {
+      config.launch.console = item.recommended
+      await saveConfig('Console profile: ' + item.recommended)
+      if (item.recommended === 'series-s') dropNativeOnSeriesS()
+    } else if (key === 'launch.rt') {
+      config.launch.rt = item.recommended
+      await saveConfig('Ray tracing: ' + item.recommended)
+    } else {
+      saveTitleSetting(key, item.recommended, item.label)
+      await flushSettingWrites(item.label)
+    }
+    setupResults['rec:' + key] = `Set to ${item.recommended}.`
+    await refreshRecommendation()
+  } catch (error) {
+    setupResults['rec:' + key] = String(error)
+  } finally {
+    recBusy = false
+    if (tab === 'Setup') renderPane()
+  }
+}
+
+async function applyAllRecommendations(): Promise<void> {
+  if (!recommendation || recBusy) return
+  const keys = recommendation.items.map(item => item.key)
+  for (const key of keys) await applyRecommendationItem(key)
+  await refreshSetup()
+  setNotice('Recommended settings applied.')
 }
 
 async function refreshSetup(): Promise<void> {
@@ -3607,6 +3678,7 @@ async function refreshSetup(): Promise<void> {
       config.paths.dataDir
         ? invoke<SaveSource[]>('find_saves', { dataDir: config.paths.dataDir, extra: savesExtra })
         : Promise.resolve([] as SaveSource[]),
+      refreshRecommendation(),
     ])
     setupChecks = checks
     saveSources = saves
@@ -3632,19 +3704,8 @@ async function applySetupFix(id: string): Promise<boolean> {
   if (tab === 'Setup') renderPane()
   try {
     if (id === 'preset') {
-      const preset = recommendedPreset()
-      if (preset) {
-        if (config.launch.console !== preset.console) {
-          config.launch.console = preset.console
-          await saveConfig('Console: Series S')
-        }
-        dropNativeOnSeriesS()
-        if (preset.texture !== 'default' && settingValue('texture_detail') !== preset.texture) {
-          saveTitleSetting('texture_detail', preset.texture, 'Texture Detail')
-          await flushSettingWrites('Recommended settings')
-        }
-      }
-      setupResults[id] = 'Recommended settings applied.'
+      await applyAllRecommendations()
+      return true
     } else if (id === 'gpu') {
       await invoke<void>('open_link', { name: 'larpcity-releases' })
     } else if (id === 'driver') {
@@ -3742,6 +3803,64 @@ function renderSaves(): string {
     <section class="card" aria-label="LarpCity saves">${rows}</section>`
 }
 
+function renderRecommendation(): string {
+  const rec = recommendation
+  if (!rec) {
+    return `<section class="card" aria-label="Recommended settings">
+      <div class="empty-state">${setupLoading ? 'Reading your display and graphics card…' : 'Compute a recommendation with Recheck.'}</div>
+    </section>`
+  }
+  const p = rec.profile
+  const rows = rec.items.length
+    ? rec.items
+        .map(item => {
+          const busy = recBusy
+          const result = setupResults['rec:' + item.key]
+          const conf = item.confidence === 'high' ? 'High confidence' : 'Measured guess'
+          return `
+            <article class="runtime-row setup-row">
+              <div class="runtime-info">
+                <div class="runtime-title-line">
+                  <span class="dot warn"></span>
+                  <h2 class="runtime-title">${esc(item.label)}</h2>
+                  <span class="runtime-tag">${esc(item.current)} &rarr; ${esc(item.recommended)}</span>
+                </div>
+                <p class="runtime-detail">${esc(item.reason)}</p>
+                <p class="runtime-files-note">${esc(conf)}${result ? ' · ' + esc(result) : ''}</p>
+              </div>
+              <div class="runtime-actions">
+                <button type="button" class="btn sm primary" data-action="rec-apply" data-key="${esc(item.key)}"${busy ? ' disabled' : ''}>
+                  ${icons.check}<span>${busy ? 'Applying…' : `Apply ${esc(item.recommended)}`}</span>
+                </button>
+              </div>
+            </article>`
+        })
+        .join('')
+    : `<div class="empty-state">Nothing to change: the current settings already match this machine.</div>`
+
+  return `
+    <section class="card" aria-label="Recommended settings">
+      <article class="runtime-row">
+        <div class="runtime-info">
+          <div class="runtime-title-line">
+            <span class="dot ${rec.score >= 85 ? 'ok' : 'warn'}"></span>
+            <h2 class="runtime-title">${esc(p.gpu)}</h2>
+            <span class="runtime-tag">${esc(p.resolutionLabel)}${p.refresh ? ` · ${p.refresh} Hz` : ''}${p.vramGb > 0 ? ` · ${Math.round(p.vramGb)} GB` : ''}</span>
+          </div>
+          <p class="runtime-detail">${esc(rec.headline)}</p>
+          <p class="runtime-files-note">${esc(p.tierLabel)} class card · score ${rec.score}/100</p>
+        </div>
+        <div class="runtime-actions">
+          <div class="rec-score" aria-label="Match score">${rec.score}</div>
+          <button type="button" class="btn primary" data-action="rec-apply-all"${!rec.items.length || recBusy ? ' disabled' : ''}>
+            ${icons.check}<span>${rec.items.length ? `Apply all (${rec.items.length})` : 'Tuned'}</span>
+          </button>
+        </div>
+      </article>
+      ${rows}
+    </section>`
+}
+
 function renderSetup(): string {
   const problems = setupChecks.filter(c => c.status === 'bad' || c.status === 'warn')
   const fixable = setupChecks.filter(c => c.fix && c.id !== 'gpu' && c.id !== 'driver')
@@ -3770,6 +3889,7 @@ function renderSetup(): string {
         </div>
       </section>
       <section class="card" aria-label="PC checks">${list}</section>
+      ${renderRecommendation()}
       ${renderSaves()}
     </div>`
 }
@@ -3960,6 +4080,14 @@ async function runAction(name: string, triggerBtn?: HTMLButtonElement): Promise<
     }
     case 'setup-apply-all':
       await applyAllSetupFixes()
+      break
+    case 'rec-apply': {
+      const key = triggerBtn?.dataset.key ?? ''
+      if (key) await applyRecommendationItem(key)
+      break
+    }
+    case 'rec-apply-all':
+      await applyAllRecommendations()
       break
     case 'saves-browse': {
       const chosen = await open({ title: 'Select your LarpCity folder', directory: true, multiple: false })
@@ -4199,20 +4327,10 @@ function wireEvents(): void {
           void persistBindings('Keybind removed')
         }
         return
-      } else if (button.dataset.kbSprint && bindingsState) {
-        bindingsState.sprintMode = button.dataset.kbSprint as SprintMode
+      } else if (button.dataset.kbProfile && bindingsState) {
+        bindingsState.profile = button.dataset.kbProfile as Bindings['profile']
         drawSettingsTabContent()
-        void persistBindings('Sprint mode saved')
-        return
-      } else if (button.dataset.kbPrompts && bindingsState) {
-        bindingsState.prompts = button.dataset.kbPrompts as PromptStyle
-        drawSettingsTabContent()
-        void persistBindings('Button prompts saved')
-        return
-      } else if (button.dataset.kbAutocenter && bindingsState) {
-        bindingsState.vehicleAutoCenter = button.dataset.kbAutocenter as AutoCenterMode
-        drawSettingsTabContent()
-        void persistBindings('Vehicle auto-center saved')
+        void persistBindings('Controls profile saved')
         return
       } else if (button.dataset.jumpSettings) {
         capturingBind = null
@@ -4233,9 +4351,9 @@ function wireEvents(): void {
       } else if (button.dataset.action) {
         await runAction(button.dataset.action, button)
       } else if (button.dataset.pick) {
-        await pickPath(button.dataset.pick as keyof Paths | 'mfgUnlocker')
+        await pickPath(button.dataset.pick as AnyPathKey)
       } else if (button.dataset.clearPath) {
-        await changePath(button.dataset.clearPath as keyof Paths | 'mfgUnlocker', '')
+        await changePath(button.dataset.clearPath as AnyPathKey, '')
       } else if (button.dataset.process) {
         await launchProcess(button.dataset.process as ProcessKind)
       } else if (button.dataset.runtime) {
@@ -4258,8 +4376,8 @@ function wireEvents(): void {
         if (kind === 'setting') {
           saveTitleSetting(key, 'default')
           refreshSettingsViewPreservingFocus()
-        } else if (key === 'mfgUnlocker') {
-          await changePath('mfgUnlocker', '')
+        } else if (key === 'mfgUnlocker' || key === 'modMenuExe') {
+          await changePath(key, '')
         } else {
           const defVal = boot.defaultLaunch[key as keyof LaunchOptions]
           setLaunchOptionValue(key as keyof LaunchOptions, defVal)
@@ -4293,32 +4411,24 @@ function wireEvents(): void {
       updateChrome()
       void saveConfig(t('Launcher Language')).catch(() => undefined)
     } else if (target.dataset.path) {
-      void changePath(target.dataset.path as keyof Paths | 'mfgUnlocker', target.value.trim())
+      void changePath(target.dataset.path as AnyPathKey, target.value.trim())
     } else if (target.dataset.setting) {
       saveTitleSetting(target.dataset.setting, target.value)
       refreshSettingsViewPreservingFocus()
     } else if (target.dataset.option) {
       handleLaunchInput(target, target.dataset.option as keyof LaunchOptions)
     } else if (target.dataset.kbBool && bindingsState) {
-      const key = target.dataset.kbBool as
-        | 'nativeAim'
-        | 'invertY'
-        | 'menuMouse'
-        | 'keyboardDriving'
-        | 'nativeActions'
-        | 'wheelWeaponSwitch'
+      const key = target.dataset.kbBool as BindingToggle
       bindingsState[key] = (target as HTMLInputElement).checked
       void persistBindings('Saved')
     } else if (target.dataset.kbNum && bindingsState) {
-      const key = target.dataset.kbNum as 'aimSensitivity' | 'sensitivity'
+      const key = target.dataset.kbNum as BindingNumber
       const parsed = Number.parseFloat(target.value)
-      if (Number.isFinite(parsed) && parsed > 0) {
-        bindingsState[key] =
-          key === 'aimSensitivity'
-            ? Math.min(0.05, Math.max(0.00005, parsed))
-            : Math.min(5, Math.max(0.005, parsed))
+      const range = BINDING_NUMBER_RANGES[key]
+      if (Number.isFinite(parsed) && parsed >= range[0] && parsed <= range[1]) {
+        bindingsState[key] = parsed
         drawSettingsTabContent()
-        void persistBindings('Sensitivity saved')
+        void persistBindings('Saved')
       } else {
         target.value = String(bindingsState[key])
       }
@@ -4357,9 +4467,10 @@ function wireEvents(): void {
         syncSliderInPlace(key)
       }
     } else if (target.dataset.kbRange && bindingsState) {
-      const key = target.dataset.kbRange as 'aimSensitivity' | 'sensitivity'
+      const key = target.dataset.kbRange as BindingNumber
       const parsed = Number.parseFloat(target.value)
-      if (Number.isFinite(parsed) && parsed > 0) {
+      const range = BINDING_NUMBER_RANGES[key]
+      if (Number.isFinite(parsed) && parsed >= range[0] && parsed <= range[1]) {
         bindingsState[key] = parsed
         const min = Number.parseFloat(target.min)
         const max = Number.parseFloat(target.max)
@@ -4367,32 +4478,24 @@ function wireEvents(): void {
         target.style.setProperty('--fill', `${pct}%`)
         const numInput = document.querySelector<HTMLInputElement>(`input[data-kb-num="${key}"]`)
         if (numInput) numInput.value = String(parsed)
-        scheduleBindingsSave('Sensitivity saved')
+        scheduleBindingsSave('Saved')
       }
     } else if (target.dataset.swatchPicker) {
       const key = target.dataset.swatchPicker
       const isCore = CORE_TOKEN_KEYS.includes(key as (typeof CORE_TOKEN_KEYS)[number])
       applyTokenColorChange(key, target.value, isCore)
     } else if (target.dataset.kbBool && bindingsState) {
-      const key = target.dataset.kbBool as
-        | 'nativeAim'
-        | 'invertY'
-        | 'menuMouse'
-        | 'keyboardDriving'
-        | 'nativeActions'
-        | 'wheelWeaponSwitch'
+      const key = target.dataset.kbBool as BindingToggle
       bindingsState[key] = (target as HTMLInputElement).checked
       void persistBindings('Saved')
     } else if (target.dataset.kbNum && bindingsState) {
-      const key = target.dataset.kbNum as 'aimSensitivity' | 'sensitivity'
+      const key = target.dataset.kbNum as BindingNumber
       const parsed = Number.parseFloat(target.value)
-      if (Number.isFinite(parsed) && parsed > 0) {
-        bindingsState[key] =
-          key === 'aimSensitivity'
-            ? Math.min(0.05, Math.max(0.00005, parsed))
-            : Math.min(5, Math.max(0.005, parsed))
+      const range = BINDING_NUMBER_RANGES[key]
+      if (Number.isFinite(parsed) && parsed >= range[0] && parsed <= range[1]) {
+        bindingsState[key] = parsed
         drawSettingsTabContent()
-        void persistBindings('Sensitivity saved')
+        void persistBindings('Saved')
       } else {
         target.value = String(bindingsState[key])
       }
@@ -4415,8 +4518,6 @@ function wireEvents(): void {
         tokensOpen = (target as HTMLDetailsElement).open
       } else if (target.id === 'advanced-disclosure') {
         untestedOpen = (target as HTMLDetailsElement).open
-      } else if (target.id === 'kb-look-disclosure') {
-        lookKeysOpen = (target as HTMLDetailsElement).open
       }
     },
     true,
@@ -4506,7 +4607,7 @@ function wireEvents(): void {
       if (!capturingBind || event.deltaY === 0) return
       event.preventDefault()
       event.stopPropagation()
-      commitCapturedKey(event.deltaY < 0 ? 'WheelUp' : 'WheelDown')
+      commitCapturedKey(event.deltaY < 0 ? 'WHEELUP' : 'WHEELDOWN')
     },
     { capture: true, passive: false },
   )

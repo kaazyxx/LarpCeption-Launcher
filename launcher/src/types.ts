@@ -15,9 +15,6 @@ export type Language =
 export type Tab = 'Play' | 'Setup' | 'Settings' | 'Runtimes' | 'Console'
 export type ProcessKind = 'play' | 'shaders' | 'profile'
 export type SettingsTab = 'graphics' | 'upscaling' | 'keybinds' | 'game' | 'advanced'
-export type SprintMode = 'click' | 'hold' | 'tap' | 'holda'
-export type PromptStyle = 'auto' | 'keys' | 'xbox' | 'playstation'
-export type AutoCenterMode = 'auto' | 'off' | 'on'
 export type LogFilter = 'all' | 'game' | 'shaders'
 export type PresetId = 'ember' | 'obsidian' | 'paper' | 'zinc' | 'chalk' | 'ink'
 export type BackendPresetId = 'ember' | 'obsidian' | 'paper' | 'zinc' | 'chalk'
@@ -62,6 +59,8 @@ export interface LaunchOptions {
   dstorageCacheGb: number | null
   useMfgUnlocker: boolean
   mfgUnlocker: string
+  modMenu: boolean
+  modMenuExe: string
 }
 
 export interface Theme {
@@ -127,8 +126,43 @@ export interface UpdateProgress {
 export interface Hardware {
   gpu: string | null
   vramBytes: number | null
+  ramBytes: number | null
   logicalCores: number
   os: string
+  display: { width: number; height: number; refresh: number } | null
+}
+
+export interface HardwareProfile {
+  gpu: string
+  vendor: string
+  tier: number
+  tierLabel: string
+  vramGb: number
+  ramGb: number
+  cores: number
+  width: number
+  height: number
+  refresh: number
+  resolutionLabel: string
+  demand: number
+  capacity: number
+}
+
+export interface AdviceItem {
+  key: string
+  label: string
+  current: string
+  recommended: string
+  reason: string
+  confidence: 'high' | 'medium'
+  weight: number
+}
+
+export interface Recommendation {
+  profile: HardwareProfile
+  score: number
+  headline: string
+  items: AdviceItem[]
 }
 
 export interface ProcessStatus {
@@ -186,17 +220,17 @@ export interface LiveTelemetry {
 }
 
 export interface Bindings {
+  profile: 'modern' | 'classic' | 'custom'
   sensitivity: number
-  nativeAim: boolean
-  aimSensitivity: number
   invertY: boolean
-  menuMouse: boolean
-  prompts: PromptStyle
+  wheelInvert: boolean
+  vehicleAutoCenter: boolean
   keyboardDriving: boolean
-  vehicleAutoCenter: AutoCenterMode
-  nativeActions: boolean
-  wheelWeaponSwitch: boolean
-  sprintMode: SprintMode
+  walkScale: number
+  adsSensitivity: number
+  stickDragRange: number
+  flightMouse: boolean
+  lmbMelee: boolean
   keys: Record<string, string[]>
 }
 
