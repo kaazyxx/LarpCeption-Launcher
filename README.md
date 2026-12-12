@@ -12,6 +12,11 @@ files the user supplies.
 copy of the game. It is not affiliated with or endorsed by the game's
 developer or publisher.
 
+**This fork adds a desktop launcher** in [`launcher/`](launcher/README.md): it
+checks the PC, installs the right LarpCeption build (AVX2 or Zen 4), verifies
+its SHA-256, exposes the game's settings and proposes optimisations. Windows,
+Tauri 2 + Rust.
+
 > **Questions, Saves & Setup Help:** Use **[GitHub Discussions (Q&A)](https://github.com/gamingwithhomie/larp/discussions)** or join **[Fluxer](https://fluxer.gg/AIsq2bg7)** (keep **GitHub Issues** for bug reports with `zip-logs`).
 >
 > **Want to Help Review or Contribute?** Read **[CONTRIBUTING.md](CONTRIBUTING.md)** and check the **[Maintainer & Triage Call (#909)](https://github.com/gamingwithhomie/larp/discussions/909)**.
