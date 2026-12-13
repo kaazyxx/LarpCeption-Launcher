@@ -393,6 +393,42 @@ fn ensure_search_paths(existing: &str, required: &str) -> String {
     items.join(",")
 }
 
+/// The RenoDX DLSS5 card that says NR needs its Streamline hooks: the game's
+/// DLSS inputs go through NVIDIA Streamline, which the default NGX-only hook
+/// mode (`EnableHooks=2`) cannot read, so every DLSS frame is skipped.
+const STREAMLINE_SETTING_CARD: &str = "card=streamline_setting";
+
+/// Follows the add-on's own advice from its last run in `dir` (beside
+/// larp.exe): when `ReShade.log` shows the `streamline_setting` card and
+/// `ReShade.ini` is on NGX-only hooks, switches `[RenoDX.DLSS5]
+/// EnableHooks` to 1 (Streamline hooks). Off (`0`) and an explicit 1 are left
+/// alone. Returns what it did, for the launch log.
+pub fn apply_streamline_hooks_advice(dir: &Path) -> Option<String> {
+    let log = fs::read(dir.join("ReShade.log")).ok()?;
+    if !String::from_utf8_lossy(&log).contains(STREAMLINE_SETTING_CARD) {
+        return None;
+    }
+    let path = dir.join("ReShade.ini");
+    // A log older than the ini predates the user's last edit (setting 2 back
+    // after a crash at boot, as the add-on suggests): do not undo it.
+    let modified = |p: &Path| fs::metadata(p).and_then(|m| m.modified()).ok();
+    if let (Some(log_time), Some(ini_time)) = (modified(&dir.join("ReShade.log")), modified(&path)) {
+        if log_time < ini_time {
+            return None;
+        }
+    }
+    let mut ini = Ini::load(&path);
+    if ini.get("RenoDX.DLSS5", "EnableHooks")?.trim() != "2" {
+        return None;
+    }
+    ini.set("RenoDX.DLSS5", "EnableHooks", "1");
+    ini.save(&path).ok()?;
+    Some(
+        "DLSS 5: the RenoDX add-on reported that this game's DLSS goes through NVIDIA Streamline: EnableHooks=1 set in ReShade.ini, as it asks (set it back to 2 if the game crashes at boot)."
+            .to_owned(),
+    )
+}
+
 fn write_reshade_ini(game: &Path) -> Result<()> {
     let path = game.join("ReShade.ini");
     let mut ini = Ini::load(&path);
@@ -810,6 +846,30 @@ pub fn uninstall(exe: &Path, app: Option<&AppHandle>) -> Result<String> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn the_streamline_card_switches_ngx_only_hooks_to_streamline_hooks() {
+        use super::apply_streamline_hooks_advice;
+        let dir = tempfile::tempdir().unwrap();
+        let ini = dir.path().join("ReShade.ini");
+        let log = dir.path().join("ReShade.log");
+        std::fs::write(&ini, "[GENERAL]\nPresetPath=.\\ReShadePreset.ini\n\n[RenoDX.DLSS5]\nConfigVersion=10\nEnableHooks=2\nNeuralUplift=0\n").unwrap();
+        // No log, or a log without the card: nothing changes.
+        assert_eq!(apply_streamline_hooks_advice(dir.path()), None);
+        std::fs::write(&log, "INFO | NR-CARD v1 card=active tone=good trigger=change\n").unwrap();
+        assert_eq!(apply_streamline_hooks_advice(dir.path()), None);
+        // The card: EnableHooks=1, the rest of the file kept.
+        std::fs::write(&log, "WARN | [DLSS 5] NR-CARD v1 card=streamline_setting tone=warn trigger=change\n").unwrap();
+        assert!(apply_streamline_hooks_advice(dir.path()).is_some());
+        let text = std::fs::read_to_string(&ini).unwrap();
+        assert!(text.contains("EnableHooks=1") && !text.contains("EnableHooks=2"), "{text}");
+        assert!(text.contains("NeuralUplift=0") && text.contains("PresetPath="), "{text}");
+        // Already 1, or switched off by the user: left alone.
+        assert_eq!(apply_streamline_hooks_advice(dir.path()), None);
+        std::fs::write(&ini, "[RenoDX.DLSS5]\nEnableHooks=0\n").unwrap();
+        assert_eq!(apply_streamline_hooks_advice(dir.path()), None);
+        assert!(std::fs::read_to_string(&ini).unwrap().contains("EnableHooks=0"));
+    }
+
     use super::*;
 
     #[test]

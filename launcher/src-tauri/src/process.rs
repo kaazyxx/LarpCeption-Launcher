@@ -926,6 +926,9 @@ impl Runner {
                 if let Some(why) = frame_generation_blocked(&saved) {
                     output.note(why);
                 }
+                if let Some(done) = crate::dlss5::apply_streamline_hooks_advice(&root) {
+                    output.note(done);
+                }
                 if config.launch.use_mfg_unlocker && !mfg_unlocker_applies(&saved) {
                     output.note("MFG Unlocker left off for this run (and frame generation kept on LarpCeption's own swap chain): the frame generator is not DLSS, and Streamline's swap chain would stop it from running.");
                 }
