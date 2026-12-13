@@ -184,7 +184,7 @@ export const launchFields: LaunchFieldMeta[] = [
   {
     key: 'ultrawide',
     label: 'Ultrawide',
-    description: 'For 3440×1440 (21:9) and 5120×1440 (32:9) only: the two sizes LarpCeption presents with its own output mode instead of a scaled 16:9 stage. Pair it with HUD placement = screen edges so the radar and the meters reach the corners.',
+    description: 'Fills a screen that is not 16:9 (21:9, 32:9, 16:10…). With VI-Ultrawide installed (Runtimes) and Resolution on Native, any size works, with the field of view and the HUD scaled to it, as in VODKA. Without it, only 3440×1440 and 5120×1440, LarpCeption\'s own output sizes (pair them with HUD placement = screen edges).',
     control: 'toggle',
   },
   {

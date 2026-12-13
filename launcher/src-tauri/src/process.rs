@@ -329,6 +329,37 @@ pub fn mfg_unlocker_applies(settings: &crate::settings::Values) -> bool {
     matches!(generator.as_str(), "" | "default" | "dlss" | "1" | "skodar" | "5")
 }
 
+/// Whether a launch wants VI-Ultrawide: Ultrawide on, the resolution left to
+/// follow the screen (Native or Auto), and a screen that is not 16:9 (21:9,
+/// 32:9, 16:10, 4:3...), which the engine's own two ultrawide sizes do not
+/// cover. A 16:9 screen keeps the engine's path whatever the switch says.
+pub fn vi_ultrawide_wanted(launch: &config::LaunchOptions, display: Option<(u32, u32)>) -> bool {
+    let follows_screen = launch.resolution == "native" || launch.resolution == DEFAULT;
+    let Some((w, h)) = display.filter(|(w, h)| *w > 0 && *h > 0) else { return false };
+    let (w, h) = (w.max(h) as f64, w.min(h) as f64);
+    launch.ultrawide && follows_screen && (w / h - 16.0 / 9.0).abs() > 0.05
+}
+
+/// Puts VI-Ultrawide in larp.exe's `mods\` for a launch that wants it and
+/// takes it out otherwise (the engine loads every DLL there). Only the copy
+/// the launcher placed is removed. Returns whether it is in for this launch.
+fn sync_vi_ultrawide(root: &Path, wanted: bool) -> bool {
+    let staged = root.join(crate::runtimes::ULTRAWIDE_FOLDER).join(crate::runtimes::ULTRAWIDE_DLL);
+    let live = root.join("mods").join(crate::runtimes::ULTRAWIDE_DLL);
+    if wanted && staged.is_file() {
+        let same = fs::read(&staged).ok().zip(fs::read(&live).ok()).is_some_and(|(a, b)| a == b);
+        if same {
+            return true;
+        }
+        let placed = fs::create_dir_all(root.join("mods")).and_then(|()| fs::copy(&staged, &live));
+        return placed.is_ok();
+    }
+    if live.is_file() {
+        let _ = fs::remove_file(&live);
+    }
+    false
+}
+
 /// What LarpCeption v2's own `Play-SeriesX-DLSS.bat` / `Play-SeriesS-DLSS.bat`
 /// set for stability, which the launcher used to leave out: the crash fixes
 /// ("kept, reported to stop the crashes": no dynamic LPT pop, no alias-pool
@@ -660,7 +691,12 @@ fn prepare_command(config: &Config, root: &Path, kind: Kind) -> Result<Command> 
             child.env("LARP_FG_BACKEND", "ngx");
         }
     }
-    if launch.resolution != DEFAULT {
+    // VI-Ultrawide (as VODKA ships it) sizes the title to the screen itself,
+    // any shape; it steps aside whenever LARP_RESOLUTION is set, so a launch
+    // that uses it leaves that unset.
+    let display = crate::hardware::display().map(|d| (d.width, d.height));
+    let vi_ultrawide = sync_vi_ultrawide(root, vi_ultrawide_wanted(launch, display));
+    if launch.resolution != DEFAULT && !vi_ultrawide {
         let resolution = SETTINGS.iter().find(|def| def.key == "resolution").unwrap();
         // "native" follows the screen the game runs on: the title only
         // presents its fixed sizes, so the panel mode resolves to the
@@ -1378,6 +1414,40 @@ mod tests {
         let mut off = config.clone();
         off.launch.use_mfg_unlocker = false;
         assert_eq!(env_of(&off, "LARP_MFG_UNLOCKER").as_deref(), Some("0"));
+    }
+
+    #[test]
+    fn vi_ultrawide_goes_into_mods_only_for_a_non_16_9_screen_with_ultrawide_on() {
+        let mut launch = config::LaunchOptions::default();
+        launch.resolution = "native".into();
+        launch.ultrawide = true;
+        assert!(vi_ultrawide_wanted(&launch, Some((3440, 1440))));
+        assert!(vi_ultrawide_wanted(&launch, Some((2560, 1080))));
+        assert!(vi_ultrawide_wanted(&launch, Some((5120, 1440))));
+        assert!(vi_ultrawide_wanted(&launch, Some((1920, 1200))), "16:10");
+        assert!(!vi_ultrawide_wanted(&launch, Some((2560, 1440))), "16:9 keeps the engine's path");
+        assert!(!vi_ultrawide_wanted(&launch, Some((1080, 1920))), "a 16:9 screen on its side");
+        assert!(!vi_ultrawide_wanted(&launch, None));
+        launch.resolution = "1920x1080".into();
+        assert!(!vi_ultrawide_wanted(&launch, Some((3440, 1440))), "an explicit size is the engine's");
+        launch.resolution = "native".into();
+        launch.ultrawide = false;
+        assert!(!vi_ultrawide_wanted(&launch, Some((3440, 1440))));
+
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path();
+        let live = root.join("mods").join(crate::runtimes::ULTRAWIDE_DLL);
+        // Not installed: nothing placed even when wanted.
+        assert!(!sync_vi_ultrawide(root, true));
+        let staged = root.join(crate::runtimes::ULTRAWIDE_FOLDER).join(crate::runtimes::ULTRAWIDE_DLL);
+        fs::create_dir_all(staged.parent().unwrap()).unwrap();
+        fs::write(&staged, b"uw").unwrap();
+        assert!(sync_vi_ultrawide(root, true));
+        assert_eq!(fs::read(&live).unwrap(), b"uw");
+        assert!(sync_vi_ultrawide(root, true), "already there");
+        // Not wanted: taken out of mods, kept in its folder.
+        assert!(!sync_vi_ultrawide(root, false));
+        assert!(!live.exists() && staged.is_file());
     }
 
     #[test]

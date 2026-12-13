@@ -1160,6 +1160,14 @@ export const fr: Record<string, string> = {
   'Hardware-accelerated GPU scheduling': 'Planification GPU accélérée par le matériel',
   'Frame generation (MFG Unlocker)': 'Génération d’images (MFG Unlocker)',
   'Key conflicts': 'Conflits de touches',
+  'Any resolution and aspect (21:9, 32:9, 16:10…) with FOV and HUD scaling (outcome/VI-Ultrawide, as VODKA ships it). Used when Ultrawide is on and the screen is not 16:9.':
+    'Toutes les résolutions et formats (21:9, 32:9, 16:10…) avec champ de vision et HUD adaptés (outcome/VI-Ultrawide, comme dans VODKA). Utilisé quand Ultrawide est activé et que l’écran n’est pas en 16:9.',
+  'Fills a screen that is not 16:9 (21:9, 32:9, 16:10…). With VI-Ultrawide installed (Runtimes) and Resolution on Native, any size works, with the field of view and the HUD scaled to it, as in VODKA. Without it, only 3440×1440 and 5120×1440, LarpCeption\'s own output sizes (pair them with HUD placement = screen edges).':
+    'Remplit un écran qui n’est pas en 16:9 (21:9, 32:9, 16:10…). Avec VI-Ultrawide installé (Composants) et la résolution sur Native, toutes les tailles marchent, avec le champ de vision et le HUD adaptés, comme dans VODKA. Sans lui, seulement 3440×1440 et 5120×1440, les tailles natives de LarpCeption (avec Placement du HUD = bords de l’écran).',
+  'VI-Ultrawide will run the game at your screen\'s size ({0}), with the field of view and the HUD scaled to it.':
+    'VI-Ultrawide lancera le jeu à la taille de ton écran ({0}), avec le champ de vision et le HUD adaptés.',
+  'Install VI-Ultrawide in Runtimes to fill this {0} screen: without it only 3440×1440 and 5120×1440 are native.':
+    'Installe VI-Ultrawide dans Composants pour remplir cet écran {0} : sans lui, seuls le 3440×1440 et le 5120×1440 sont natifs.',
   'Caps the VRAM allocation budget used by the compatibility layer. Empty: 8900 MB, as LarpCeption\'s own launch scripts use.':
     'Plafonne le budget d’allocation VRAM de la couche de compatibilité. Vide : 8900 Mo, comme les scripts de lancement officiels de LarpCeption.',
   'Caps texture and geometry streaming memory requested by the title. Values under 3977 MB are not used: they trip the title\'s stream-pool check and crash it.':

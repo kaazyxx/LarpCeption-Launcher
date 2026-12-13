@@ -298,7 +298,29 @@ const PACKAGES: &[Package] = &[
             "ae31d1d40ad47c017e7a61c94b40ee828475ebc544bf4a84711c70b7fa46db7c",
         )],
     },
+    Package {
+        id: "ultrawide",
+        title: "VI-Ultrawide 0.1.11",
+        detail: "Any resolution and aspect (21:9, 32:9, 16:10…) with FOV and HUD scaling (outcome/VI-Ultrawide, as VODKA ships it). Used when Ultrawide is on and the screen is not 16:9.",
+        folder: ULTRAWIDE_FOLDER,
+        source: Source::Files {
+            base: "https://github.com/outcome/VI-Ultrawide/releases/download/v0.1.11",
+        },
+        members: &[Member::new(
+            ULTRAWIDE_DLL,
+            "dxgi.dll",
+            "51cd1d4b0b2140ff4dd130c1549ba71dad56b3d608a26dc05ec3deebcd61d289",
+        )],
+    },
 ];
+
+/// Where VI-Ultrawide is kept beside larp.exe while it is not in use: the
+/// engine loads every DLL in `mods\`, so the launcher copies it there only for
+/// a launch that wants it ([`crate::process`]).
+pub const ULTRAWIDE_FOLDER: &str = "ultrawide";
+/// VI-Ultrawide's file name, in its folder and in `mods\` (it is published as
+/// `dxgi.dll`, but loaded by the engine's mod loader it needs no proxy name).
+pub const ULTRAWIDE_DLL: &str = "VI-Ultrawide.dll";
 
 #[derive(Clone, Copy, PartialEq, Serialize)]
 enum State {
@@ -548,7 +570,9 @@ fn install_one(
                     client,
                     package,
                     &dir,
-                    &format!("{base}/{}", member.name),
+                    // A file published under another name than the one it
+                    // is kept as (VI-Ultrawide's `dxgi.dll`) names it here.
+                    &format!("{base}/{}", if member.in_archive.is_empty() { member.name } else { member.in_archive }),
                     member.name,
                 )?;
                 staged.push((member, stage(file, &dir, member)?));

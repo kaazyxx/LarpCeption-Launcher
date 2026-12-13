@@ -1026,6 +1026,16 @@ function shapeClass(width: number, height: number): number {
   return aspect >= 3 ? 2 : aspect >= 2.1 ? 1 : 0
 }
 
+/** VI-Ultrawide is installed (Runtimes) and this launch would use it: the same rule as Rust's `vi_ultrawide_wanted`. */
+function viUltrawideActive(): boolean {
+  const d = hardware?.display
+  if (!d || !d.width || !d.height || !config.launch.ultrawide) return false
+  if (config.launch.resolution !== 'native' && config.launch.resolution !== 'default') return false
+  const installed = packages.some(pkg => pkg.id === 'ultrawide' && pkg.status !== 'Missing')
+  const [w, h] = [Math.max(d.width, d.height), Math.min(d.width, d.height)]
+  return installed && Math.abs(w / h - 16 / 9) > 0.05
+}
+
 /**
  * The size "Native" becomes at launch: the same choice as Rust's
  * `nearest_supported_resolution_for` (screen shape first, then pixel count;
@@ -1034,6 +1044,8 @@ function shapeClass(width: number, height: number): number {
 function nativeResolutionTarget(): string | undefined {
   const display = hardware?.display
   if (!display || !display.width || !display.height) return undefined
+  // VI-Ultrawide renders at the screen's own size.
+  if (viUltrawideActive()) return `${display.width}x${display.height}`
   let [w, h] = [display.width, display.height]
   if (h > w) [w, h] = [h, w]
   const screen = shapeClass(w, h)
@@ -3869,6 +3881,16 @@ function explainUltrawide(on: boolean): void {
   const display = hardware?.display
   const panel = display ? `${display.width}x${display.height}` : ''
   const nativeWide = config.launch.resolution === 'native' && NATIVE_ULTRAWIDE.test(nativeResolutionTarget() ?? '')
+  if (viUltrawideActive()) {
+    setNotice(t('VI-Ultrawide will run the game at your screen\'s size ({0}), with the field of view and the HUD scaled to it.', formatChoiceLabel(panel)))
+    return
+  }
+  if (config.launch.resolution === 'native' && panel && !packages.some(pkg => pkg.id === 'ultrawide' && pkg.status !== 'Missing')) {
+    const [w, h] = [Math.max(display!.width, display!.height), Math.min(display!.width, display!.height)]
+    if (Math.abs(w / h - 16 / 9) > 0.05 && !NATIVE_ULTRAWIDE.test(panel)) {
+      setNotice(t('Install VI-Ultrawide in Runtimes to fill this {0} screen: without it only 3440×1440 and 5120×1440 are native.', formatChoiceLabel(panel)), true)
+    }
+  }
   if (nativeWide) {
     // "Native" already follows the screen: with Ultrawide on it becomes its ultrawide size.
   } else if (!NATIVE_ULTRAWIDE.test(config.launch.resolution)) {
