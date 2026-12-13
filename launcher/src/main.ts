@@ -1413,9 +1413,12 @@ function renderTitleSettingRow(def: Definition): string {
       : def.defaultDetail
         ? `${t('Auto')} (${t(formatChoiceLabel(def.defaultDetail))})`
         : t('Auto')
+    const nativeResLabel = hardware?.display
+      ? t('Native ({0}\u00d7{1})', String(hardware.display.width), String(hardware.display.height))
+      : t('Native')
     const opts: [string, string][] = [
       ['default', defaultLabel],
-      ...choicesFor(def.key, def.choices).map(choice => [choice, t(formatChoiceLabel(choice))] as [string, string]),
+      ...choicesFor(def.key, def.choices).map(choice => [choice, isRes && choice === 'native' ? nativeResLabel : t(formatChoiceLabel(choice))] as [string, string]),
     ]
     const attr = isRes ? 'data-option="resolution"' : `data-setting="${esc(def.key)}"`
     controlHtml = `
