@@ -253,7 +253,16 @@ pub struct Config {
     pub theme: Theme,
     #[serde(default = "default_language")]
     pub language: String,
+    /// One-time config moves already applied (see [`CONFIG_MIGRATIONS`]), so a
+    /// choice the user makes afterwards is never moved back on the next start.
+    #[serde(default)]
+    pub migrations: u32,
 }
+
+/// The one-time moves `Config::load` knows: 1 moved `controls` and
+/// `padSource` off `auto` (0.5.22). They used to run on every start, which made
+/// Auto impossible to keep for either.
+pub const CONFIG_MIGRATIONS: u32 = 1;
 
 impl Default for Config {
     fn default() -> Self {
@@ -262,6 +271,7 @@ impl Default for Config {
             launch: LaunchOptions::default(),
             theme: Theme::default(),
             language: default_language(),
+            migrations: CONFIG_MIGRATIONS,
         }
     }
 }
@@ -402,7 +412,8 @@ impl Config {
                 // in. The title is played with keyboard and mouse here, so the
                 // shipped default is `mnk`; the pad keeps working either way and
                 // `pad` is still there for pad-only play.
-                if config.launch.controls == "auto" {
+                let first_move = config.migrations < 1;
+                if first_move && config.launch.controls == "auto" {
                     config.launch.controls = "mnk".into();
                     dirty = true;
                 }
@@ -411,8 +422,12 @@ impl Config {
                 // and the DualSense touchpad click (Xbox pads still arrive
                 // through XInput). The shipped source is the native reader,
                 // so an older `auto` file moves to it once, like `controls`.
-                if config.launch.pad_source == "auto" {
+                if first_move && config.launch.pad_source == "auto" {
                     config.launch.pad_source = "native".into();
+                    dirty = true;
+                }
+                if config.migrations < CONFIG_MIGRATIONS {
+                    config.migrations = CONFIG_MIGRATIONS;
                     dirty = true;
                 }
                 if !SUPPORTED_LANGUAGES.contains(&config.language.as_str()) {
@@ -800,6 +815,28 @@ mod tests {
             Config::load(dir.path()).unwrap().theme.colors["accent"],
             "#333333"
         );
+    }
+
+    #[test]
+    fn auto_controls_and_pad_source_move_once_then_stay_the_users_choice() {
+        let dir = tempfile::tempdir().unwrap();
+        // A file from before the migration marker: both on auto.
+        fs::write(
+            dir.path().join("launcher-config.json"),
+            r#"{"launch": {"controls": "auto", "padSource": "auto"}}"#,
+        )
+        .unwrap();
+        let moved = Config::load(dir.path()).unwrap();
+        assert_eq!((moved.launch.controls.as_str(), moved.launch.pad_source.as_str()), ("mnk", "native"));
+        assert_eq!(moved.migrations, CONFIG_MIGRATIONS);
+
+        // The user then picks Auto for both (a Switch Pro pad needs SDL).
+        let mut chosen = Config::load(dir.path()).unwrap();
+        chosen.launch.controls = "auto".into();
+        chosen.launch.pad_source = "auto".into();
+        chosen.save(dir.path()).unwrap();
+        let again = Config::load(dir.path()).unwrap();
+        assert_eq!((again.launch.controls.as_str(), again.launch.pad_source.as_str()), ("auto", "auto"));
     }
 
     #[test]

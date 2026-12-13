@@ -1156,6 +1156,13 @@ export const fr: Record<string, string> = {
   'Graphics card': 'Carte graphique',
   'Hardware-accelerated GPU scheduling': 'Planification GPU accélérée par le matériel',
   'Frame generation (MFG Unlocker)': 'Génération d’images (MFG Unlocker)',
+  'Key conflicts': 'Conflits de touches',
+  'Needs Controller Reader set to PlayStation (HID): SDL3 cannot send DualSense effects.':
+    'Il faut le lecteur de manette sur PlayStation (HID) : SDL3 ne sait pas envoyer les effets DualSense.',
+  'Only when DualSense Adaptive Triggers is on.': 'Seulement quand les gâchettes adaptatives DualSense sont activées.',
+  'These keys do two things at once in game. Rebind one of them.':
+    'Ces touches font deux choses à la fois en jeu. Change l’une des deux.',
+  'D-pad (1–4, fixed)': 'Croix directionnelle (1–4, fixe)',
   'RTX 50: multi frame generation up to 6x is native, nothing to unlock.':
     'RTX 50 : la génération multi-images jusqu’à 6x est native, rien à débloquer.',
   'RTX 40: LarpCeption\'s built-in unlocker opens 3x and 4x on DLSS Frame Generation.':

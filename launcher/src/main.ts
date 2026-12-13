@@ -434,6 +434,17 @@ function getFieldDimState(key: string): { disabled: boolean; offHint?: string } 
       return { disabled: true, offHint: 'Turn on Upscaler Sharpening above to choose RCAS or CAS.' }
     }
   }
+  // The DualSense effects are written by the engine's own HID reader, which
+  // SDL3 replaces; and LARP_DS_TRIGGERS=0 switches the trigger rumble off
+  // with the adaptive triggers (a fixed light bar colour still applies).
+  if (key === 'dsTriggers' || key === 'dsTriggerRumble' || key === 'dsLightbar') {
+    if (config.launch.padSource === 'auto') {
+      return { disabled: true, offHint: 'Needs Controller Reader set to PlayStation (HID): SDL3 cannot send DualSense effects.' }
+    }
+    if (key === 'dsTriggerRumble' && !config.launch.dsTriggers) {
+      return { disabled: true, offHint: 'Only when DualSense Adaptive Triggers is on.' }
+    }
+  }
   if (key === 'frame_generator') {
     if (fgOff) return { disabled: true, offHint: 'Turn on Frame Generation above to choose DLSS, FSR, or XeSS.' }
   }
@@ -2176,6 +2187,53 @@ function padSummary(): string {
     .join(' · ')
 }
 
+/** Vehicle-only extras: they may share a key with an on-foot action by design. */
+const VEHICLE_EXTRAS = new Set(['handbrake', 'horn', 'radio_wheel', 'headlights'])
+/** What drives a car from the keyboard: an extra on one of these fires both at the wheel. */
+const DRIVING_KEYS = new Set(['move_up', 'move_down', 'move_left', 'move_right', 'aim_key', 'shoot_key'])
+
+/**
+ * Keys bound to two actions that the engine fires together, as
+ * `[key, [action labels]]`. Follows the engine's contexts (`gameinput/mouse.rs`):
+ * on-foot and general actions all share one context; the vehicle extras only
+ * apply at the wheel, where they clash with the driving keys alone (Space on
+ * Jump and Handbrake is the engine's own Classic layout); the aircraft keys
+ * only apply in the pilot's seat, over the movement keys by design. The worst
+ * case is Aim or Shoot on a movement key: in a car that presses brake and gas
+ * at once, so the car barely moves. Keys 1 to 4 are always the D-pad.
+ */
+function keyConflicts(keys: Record<string, string[]>): [string, string[]][] {
+  const labelOf = new Map<string, string>()
+  for (const group of keybindGroups) for (const action of group.actions) labelOf.set(action.key, action.label)
+  const owners = new Map<string, Set<string>>()
+  const add = (token: string, action: string): void => {
+    const key = token.trim().toUpperCase()
+    if (!key || key === 'NONE') return
+    if (!owners.has(key)) owners.set(key, new Set())
+    owners.get(key)!.add(action)
+  }
+  for (const [action, tokens] of Object.entries(keys)) for (const token of tokens ?? []) add(token, action)
+  const out: [string, string[]][] = []
+  for (const [key, set] of owners) {
+    const actions = [...set]
+    const flight = actions.filter(a => a.startsWith('flight_'))
+    const extras = actions.filter(a => VEHICLE_EXTRAS.has(a))
+    const general = actions.filter(a => !a.startsWith('flight_') && !VEHICLE_EXTRAS.has(a))
+    const clash = new Set<string>()
+    if (general.length > 1) general.forEach(a => clash.add(a))
+    if (extras.length > 1) extras.forEach(a => clash.add(a))
+    if (flight.length > 1) flight.forEach(a => clash.add(a))
+    const driving = general.filter(a => DRIVING_KEYS.has(a))
+    if (extras.length && driving.length) [...extras, ...driving].forEach(a => clash.add(a))
+    if (/^[1-4]$/.test(key)) general.filter(a => !a.startsWith('dpad_')).forEach(a => clash.add(a))
+    if (/^[1-4]$/.test(key) && general.some(a => !a.startsWith('dpad_'))) clash.add('dpad (1-4)')
+    if (clash.size > 1 || (clash.size === 1 && /^[1-4]$/.test(key))) {
+      out.push([key, [...clash].map(a => (a === 'dpad (1-4)' ? 'D-pad (1–4, fixed)' : labelOf.get(a) ?? a))])
+    }
+  }
+  return out.sort((a, b) => a[0].localeCompare(b[0]))
+}
+
 function renderKeybindsTab(): string {
   if (bindingsLoading && !bindingsState) {
     return `<div class="empty-state">Loading controls.ini…</div>`
@@ -2285,6 +2343,25 @@ function renderKeybindsTab(): string {
     })
     .join('')
 
+  const conflicts = keyConflicts(b.keys)
+  const conflictsHtml = conflicts.length
+    ? `<div class="adv-section">
+        <h3 class="adv-section-title">${esc(t('Key conflicts'))}</h3>
+        <p class="adv-section-hint">${esc(t('These keys do two things at once in game. Rebind one of them.'))}</p>
+        <div class="flat-rows">${conflicts
+          .map(
+            ([key, actions]) => `
+          <div class="setting-row">
+            <div class="setting-info">
+              <div class="setting-label-row"><span class="setting-label">${esc(formatKeyLabel(key))}</span></div>
+              <p class="setting-desc">${actions.map(a => `<span>${esc(a)}</span>`).join(' + ')}</p>
+            </div>
+          </div>`,
+          )
+          .join('')}</div>
+      </div>`
+    : ''
+
   const referenceHtml = controlsReference
     .map(
       group => `
@@ -2346,6 +2423,8 @@ function renderKeybindsTab(): string {
         </div>
       </div>
     </div>
+
+    ${conflictsHtml}
 
     ${groupsHtml}
 
