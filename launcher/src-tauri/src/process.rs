@@ -306,6 +306,60 @@ const MANAGED_LARP_ENV_KEYS: &[&str] = &[
     "LARP_DSTORAGE_CACHE_GB",
 ];
 
+/// Launch variables that only some LarpCeption builds read. The launcher checks
+/// the installed `larp.exe` for each name (see [`engine_env_support`]) so the
+/// settings page can grey out an option the engine would silently ignore.
+pub const OPTIONAL_ENGINE_ENV: &[&str] = &[
+    "LARP_ASYNC_COMPUTE",
+    "LARP_DLSS_INT8",
+    "LARP_GAME_LANGUAGE",
+    "LARP_HIDE_PIPELINE_BANNER",
+    "LARP_LAZY_PIPELINES",
+    "LARP_MIP_BIAS",
+    "LARP_OWNED",
+    "LARP_PERF_OVERLAY",
+    "LARP_WEATHER_FIX",
+    "LARP_KEPT_MIPS_MB",
+    "LARP_DSTORAGE_CACHE_GB",
+    "LARP_DLSS_PRESET",
+    "LARP_DS_TRIGGERS",
+    "LARP_DS_HAPTICS",
+    "LARP_DS_TRIGGER_RUMBLE",
+    "LARP_DS_LIGHTBAR",
+    "LARP_MFG_UNLOCKER",
+    "LARP_SUBRENDER_WORKERS",
+    "LARP_VSYNC",
+    "LARP_NO_TEARING",
+];
+
+/// Which of [`OPTIONAL_ENGINE_ENV`] the engine at `larp_exe` reads: the names
+/// are stored as plain text in the executable, so a name that is not in it is
+/// one this build never looks up. `None` when the file cannot be read (no
+/// engine installed yet), so nothing is greyed out on a guess.
+pub fn engine_env_support(larp_exe: &Path) -> Option<Vec<String>> {
+    let bytes = fs::read(larp_exe).ok()?;
+    Some(
+        OPTIONAL_ENGINE_ENV
+            .iter()
+            .filter(|name| contains_env_name(&bytes, name))
+            .map(|name| (*name).to_owned())
+            .collect(),
+    )
+}
+
+/// Whether `name` occurs in `haystack` as a variable name: not as the start of
+/// a longer one (`LARP_RT` inside `LARP_RT_FAST_TRACE`). Names in the engine's
+/// string table are packed end to end, so only the character after is checked.
+fn contains_env_name(haystack: &[u8], name: &str) -> bool {
+    let needle = name.as_bytes();
+    haystack.windows(needle.len()).enumerate().any(|(at, window)| {
+        window == needle
+            && !haystack
+                .get(at + needle.len())
+                .is_some_and(|&next| next == b'_' || next.is_ascii_digit())
+    })
+}
+
 /// A `LARP_*` variable (its name in upper case) the launcher owns: cleared before each launch
 /// so a value from an earlier run or the launcher's own environment cannot leak into this one.
 /// Any other `LARP_*` variable is a user's diagnostic or tuning override and passes through.
@@ -531,7 +585,8 @@ fn prepare_command(config: &Config, root: &Path, kind: Kind) -> Result<Command> 
         // nearest supported one here, at launch.
         let resolved: Option<String> = if launch.resolution == "native" {
             crate::hardware::detect().display.map(|d| {
-                crate::settings::nearest_supported_resolution(d.width, d.height).to_owned()
+                crate::settings::nearest_supported_resolution_for(d.width, d.height, launch.ultrawide)
+                    .to_owned()
             })
         } else {
             Some(launch.resolution.clone())
@@ -1182,6 +1237,27 @@ fn diagnose_cpp_exception(kind: Kind, crash_tail: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn engine_env_names_are_found_whole_not_as_prefixes() {
+        // The engine's string table packs names end to end.
+        let table = b"..LARP_VSYNCLARP_DS_TRIGGERSLARP_DS_LIGHTBAR..LARP_RT_FAST_TRACE\0";
+        assert!(contains_env_name(table, "LARP_VSYNC"));
+        assert!(contains_env_name(table, "LARP_DS_TRIGGERS"));
+        assert!(contains_env_name(table, "LARP_DS_LIGHTBAR"));
+        assert!(!contains_env_name(table, "LARP_RT"), "only as the start of LARP_RT_FAST_TRACE");
+        assert!(!contains_env_name(table, "LARP_ULTRAWIDE"));
+        let dir = std::env::temp_dir().join(format!("larp-env-support-{}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        let exe = dir.join("larp.exe");
+        fs::write(&exe, b"MZ LARP_PERF_OVERLAYLARP_MFG_UNLOCKER_DLL LARP_MFG_UNLOCKER\0").unwrap();
+        let found = engine_env_support(&exe).unwrap();
+        assert!(found.contains(&"LARP_PERF_OVERLAY".to_owned()));
+        assert!(found.contains(&"LARP_MFG_UNLOCKER".to_owned()));
+        assert!(!found.contains(&"LARP_GAME_LANGUAGE".to_owned()));
+        assert_eq!(engine_env_support(&dir.join("missing.exe")), None);
+        let _ = fs::remove_dir_all(&dir);
+    }
 
     #[test]
     fn cpp_exceptions_show_what_was_thrown() {

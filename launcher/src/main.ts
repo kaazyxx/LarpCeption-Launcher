@@ -352,7 +352,66 @@ function dlssFgStackState(): {
 }
 
 /** Contextual dimming rules inspired by Downhill Revived (`when` + `offHint`). */
+/**
+ * The launch variable behind each launcher option that only some LarpCeption
+ * builds read. `engineEnv` lists the ones the installed larp.exe contains
+ * (undefined until read, or when no engine is installed: nothing is greyed).
+ */
+const ENGINE_ENV_OF: Record<string, string> = {
+  asyncCompute: 'LARP_ASYNC_COMPUTE',
+  dlssInt8: 'LARP_DLSS_INT8',
+  gameLanguage: 'LARP_GAME_LANGUAGE',
+  hidePipelineBanner: 'LARP_HIDE_PIPELINE_BANNER',
+  lazyPipelines: 'LARP_LAZY_PIPELINES',
+  mipBias: 'LARP_MIP_BIAS',
+  ultimateEdition: 'LARP_OWNED',
+  viceCityPack: 'LARP_OWNED',
+  perfOverlay: 'LARP_PERF_OVERLAY',
+  weatherFix: 'LARP_WEATHER_FIX',
+  keptMipsMb: 'LARP_KEPT_MIPS_MB',
+  dstorageCacheGb: 'LARP_DSTORAGE_CACHE_GB',
+  dlssPreset: 'LARP_DLSS_PRESET',
+  dsTriggers: 'LARP_DS_TRIGGERS',
+  dsHaptics: 'LARP_DS_HAPTICS',
+  dsTriggerRumble: 'LARP_DS_TRIGGER_RUMBLE',
+  dsLightbar: 'LARP_DS_LIGHTBAR',
+  useMfgUnlocker: 'LARP_MFG_UNLOCKER',
+  subrenderWorkers: 'LARP_SUBRENDER_WORKERS',
+  vsync: 'LARP_VSYNC',
+  allowTearing: 'LARP_NO_TEARING',
+}
+let engineEnv: string[] | undefined
+let engineEnvFor = ''
+
+/** Reads which optional variables the installed engine knows, once per larp.exe path. */
+async function refreshEngineEnv(): Promise<void> {
+  const exe = config?.paths?.larpExe ?? ''
+  if (!exe || exe === engineEnvFor) return
+  engineEnvFor = exe
+  try {
+    const found = await invoke<string[] | null>('engine_env_support', { larpExe: exe })
+    engineEnv = found ?? undefined
+  } catch {
+    engineEnv = undefined
+  }
+  if (tab === 'Settings') refreshSettingsViewPreservingFocus()
+}
+
+/** Whether the installed engine ignores the option `key` (it never reads its variable). */
+function engineIgnores(key: string): boolean {
+  const env = ENGINE_ENV_OF[key]
+  return !!env && !!engineEnv && !engineEnv.includes(env)
+}
+
 function getFieldDimState(key: string): { disabled: boolean; offHint?: string } {
+  if (engineIgnores(key)) {
+    return {
+      disabled: true,
+      offHint: key === 'gameLanguage'
+        ? 'This LarpCeption build has no game-language switch: the game uses the Windows display language.'
+        : 'Not supported by the installed LarpCeption build: the engine ignores this option.',
+    }
+  }
   const up = settingValue('upscaler')
   const fg = settingValue('frame_generation')
   const fgOff = fg === 'default' || fg === 'off'
@@ -935,13 +994,68 @@ function defaultResolutionLabel(): string {
     : t('Default ({0} · {1})', '3840×2160', 'Series X')
 }
 
+/** The screen shape of a size: 0 for 16:9 and narrower, 1 for 21:9, 2 for 32:9. */
+function shapeClass(width: number, height: number): number {
+  const aspect = width / height
+  return aspect >= 3 ? 2 : aspect >= 2.1 ? 1 : 0
+}
+
+/**
+ * The size "Native" becomes at launch: the same choice as Rust's
+ * `nearest_supported_resolution_for` (screen shape first, then pixel count;
+ * the ultrawide sizes only with Ultrawide on).
+ */
+function nativeResolutionTarget(): string | undefined {
+  const display = hardware?.display
+  if (!display || !display.width || !display.height) return undefined
+  let [w, h] = [display.width, display.height]
+  if (h > w) [w, h] = [h, w]
+  const screen = shapeClass(w, h)
+  const wanted = config.launch.ultrawide ? screen : 0
+  const target = screen > wanted ? Math.log((h * 16) / 9) + Math.log(h) : Math.log(w) + Math.log(h)
+  const choices = definitions.get('resolution')?.choices ?? []
+  let best = '2560x1440'
+  let bestDiff = Infinity
+  for (const choice of choices) {
+    const m = /^(\d+)x(\d+)$/.exec(choice)
+    if (!m) continue
+    const cw = Number(m[1])
+    const ch = Number(m[2])
+    if (shapeClass(cw, ch) !== wanted) continue
+    const diff = Math.abs(Math.log(cw) + Math.log(ch) - target)
+    if (diff < bestDiff) {
+      bestDiff = diff
+      best = choice
+    }
+  }
+  return best
+}
+
+/** The game's output size in pixels for the current launch settings. */
+function outputPixels(): number {
+  const res = config.launch.resolution
+  const size = res === 'native' ? nativeResolutionTarget() : res === 'default' ? (isSeriesS() ? '1920x1080' : '3840x2160') : res
+  const m = /^(\d+)x(\d+)$/.exec(size ?? '')
+  return m ? Number(m[1]) * Number(m[2]) : 0
+}
+
+/** "Native (2560×1440)", or "Native (1920×1200 → 1920×1080)" when the game gets another size. */
+function nativeResolutionLabel(): string {
+  const display = hardware?.display
+  if (!display) return t('Native')
+  const screen = `${display.width}\u00d7${display.height}`
+  const target = nativeResolutionTarget()
+  const shown = target ? target.replace('x', '\u00d7') : screen
+  return shown === screen
+    ? t('Native ({0}\u00d7{1})', String(display.width), String(display.height))
+    : `${t('Native')} (${screen} \u2192 ${shown})`
+}
+
 function renderResolutionSelectHtml(id: string): string {
   const resDef = definitions.get('resolution')
   const choices = resDef?.choices ?? ['native', '1280x720', '1600x900', '1920x1080', '2560x1440', '3840x2160']
   const current = config.launch.resolution
-  const nativeLabel = hardware?.display
-    ? t('Native ({0}\u00d7{1})', String(hardware.display.width), String(hardware.display.height))
-    : t('Native')
+  const nativeLabel = nativeResolutionLabel()
   const opts: [string, string][] = [
     ['default', defaultResolutionLabel()],
     ...choices.map(c => [c, c === 'native' ? nativeLabel : formatChoiceLabel(c)] as [string, string]),
@@ -1413,9 +1527,7 @@ function renderTitleSettingRow(def: Definition): string {
       : def.defaultDetail
         ? `${t('Auto')} (${t(formatChoiceLabel(def.defaultDetail))})`
         : t('Auto')
-    const nativeResLabel = hardware?.display
-      ? t('Native ({0}\u00d7{1})', String(hardware.display.width), String(hardware.display.height))
-      : t('Native')
+    const nativeResLabel = nativeResolutionLabel()
     const opts: [string, string][] = [
       ['default', defaultLabel],
       ...choicesFor(def.key, def.choices).map(choice => [choice, isRes && choice === 'native' ? nativeResLabel : t(formatChoiceLabel(choice))] as [string, string]),
@@ -2528,6 +2640,8 @@ function buildOptimizations(): Optimization[] {
 
   const launch = <K extends keyof LaunchOptions>(key: K, to: LaunchOptions[K], title: string, detail: string): void => {
     if (config.launch[key] === to) return
+    // Never recommend an option the installed engine does not read.
+    if (engineIgnores(key)) return
     list.push({
       id: `launch:${key}`,
       title,
@@ -2564,6 +2678,15 @@ function buildOptimizations(): Optimization[] {
         '2 levels down',
         'Texture detail: 2 levels down',
         `At ${gb.toFixed(1)} GB, full textures fill the card's memory. Two levels down frees the most VRAM with the smallest visible difference.`,
+      )
+    } else if (outputPixels() >= 2560 * 1440 && !isSeriesS() && gb < 13) {
+      // Same rule as Rust's `advice::texture_detail_for`: a 12 GB card on
+      // Series X at 1440p ran out of video memory and crashed.
+      setting(
+        'texture_detail',
+        '1 level down',
+        'Texture detail: 1 level down',
+        `At ${gb.toFixed(1)} GB, Series X at this resolution fills the card's memory until the game crashes. One level down frees about a gigabyte with almost no visible difference.`,
       )
     } else if (gb >= 11) {
       setting(
@@ -2657,7 +2780,8 @@ function buildOptimizations(): Optimization[] {
   // An ultrawide monitor left at the default 3840x2160 only gets that size.
   const panel = hardware?.display ? `${hardware.display.width}x${hardware.display.height}` : ''
   if (NATIVE_ULTRAWIDE.test(panel) && !NATIVE_ULTRAWIDE.test(config.launch.resolution)) {
-    launch(
+    // "Native" already follows the panel once Ultrawide is on.
+    if (config.launch.resolution !== 'native') launch(
       'resolution',
       panel,
       `Resolution: ${formatChoiceLabel(panel)}`,
@@ -3394,6 +3518,7 @@ async function changePath(key: AnyPathKey, value: string): Promise<void> {
     if (key === 'dataDir') await flushSettingWrites()
     if (isLaunchPath(key)) config.launch[key] = value
     else config.paths[key] = value
+    if (key === 'larpExe') void refreshEngineEnv()
     const field = el<HTMLInputElement>('path-' + key)
     if (field) {
       field.value = value
@@ -3649,7 +3774,10 @@ function explainUltrawide(on: boolean): void {
   if (!on) return
   const display = hardware?.display
   const panel = display ? `${display.width}x${display.height}` : ''
-  if (!NATIVE_ULTRAWIDE.test(config.launch.resolution)) {
+  const nativeWide = config.launch.resolution === 'native' && NATIVE_ULTRAWIDE.test(nativeResolutionTarget() ?? '')
+  if (nativeWide) {
+    // "Native" already follows the screen: with Ultrawide on it becomes its ultrawide size.
+  } else if (!NATIVE_ULTRAWIDE.test(config.launch.resolution)) {
     if (NATIVE_ULTRAWIDE.test(panel)) {
       config.launch.resolution = panel
       setNotice(`Resolution set to ${formatChoiceLabel(panel)}: the size your monitor presents natively.`)
@@ -4762,6 +4890,9 @@ async function installUpdate(): Promise<void> {
     // The install saved the path of the new larp.exe: read it back.
     boot = await invoke<Bootstrap>('bootstrap')
     config = boot.config
+    // A new larp.exe may read other options: look again.
+    engineEnvFor = ''
+    void refreshEngineEnv()
     // This release is now on disk: the banner must not keep offering it, even
     // when the check was started by hand.
     updateInfo = { ...info, updateAvailable: false }
@@ -5501,6 +5632,7 @@ async function main(): Promise<void> {
   if (!setupSeen) selectTab('Setup')
   else void refreshSetup()
 
+  void refreshEngineEnv()
   void invoke<Hardware>('hardware_info')
     .then(result => {
       hardware = result

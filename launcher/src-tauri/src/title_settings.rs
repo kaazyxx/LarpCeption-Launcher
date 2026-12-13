@@ -227,23 +227,61 @@ const fn untested(
 /// (1920x1200, 1366x768, 2560x1080...) is not a value the launch config can
 /// hold; the nearest supported size is what a recommendation may offer.
 pub fn nearest_supported_resolution(width: u32, height: u32) -> &'static str {
+    nearest_supported_resolution_for(width, height, false)
+}
+
+/// The screen shape a size belongs to: 0 for 16:9 and narrower (16:10, 4:3,
+/// portrait), 1 for 21:9, 2 for 32:9.
+fn shape_class(width: f64, height: f64) -> u8 {
+    let aspect = width / height;
+    if aspect >= 3.0 {
+        2
+    } else if aspect >= 2.1 {
+        1
+    } else {
+        0
+    }
+}
+
+/// [`nearest_supported_resolution`], choosing the screen's shape first and the
+/// pixel count second. A 21:9 or 32:9 screen only gets the engine's native
+/// ultrawide sizes (3440x1440, 5120x1440) when `ultrawide` is on: those take a
+/// patch of the retail build, so they stay an opt-in. Otherwise it gets the
+/// 16:9 size nearest to its height, shown with bars at the sides.
+pub fn nearest_supported_resolution_for(width: u32, height: u32, ultrawide: bool) -> &'static str {
     if width == 0 || height == 0 {
         return "2560x1440";
     }
-    let target = (width as f64).ln() + (height as f64).ln();
+    // A portrait screen is measured as the landscape picture it would show.
+    let (width, height) = if height > width { (height, width) } else { (width, height) };
+    let (width, height) = (f64::from(width), f64::from(height));
+    let screen = shape_class(width, height);
+    let wanted = if ultrawide { screen } else { 0 };
+    // A 16:9 picture on a wider screen fills its height, not its pixel count.
+    let target = if screen > wanted {
+        let w = height * 16.0 / 9.0;
+        w.ln() + height.ln()
+    } else {
+        width.ln() + height.ln()
+    };
+    let sizes = SETTINGS
+        .iter()
+        .filter(|def| def.key == "resolution")
+        .flat_map(|def| def.choices.iter())
+        .filter_map(|choice| {
+            let (w, h) = choice.text.split_once('x')?;
+            Some((choice.text, w.parse::<f64>().ok()?, h.parse::<f64>().ok()?))
+        });
     let mut best = "2560x1440";
     let mut best_diff = f64::INFINITY;
-    for setting in SETTINGS.iter().filter(|def| def.key == "resolution") {
-        for choice in setting.choices {
-            let Some((w, h)) = choice.text.split_once('x') else { continue };
-            let (Ok(w), Ok(h)) = (w.parse::<f64>(), h.parse::<f64>()) else {
-                continue;
-            };
-            let diff = ((w.ln() + h.ln()) - target).abs();
-            if diff < best_diff {
-                best_diff = diff;
-                best = choice.text;
-            }
+    for (text, w, h) in sizes {
+        if shape_class(w, h) != wanted {
+            continue;
+        }
+        let diff = ((w.ln() + h.ln()) - target).abs();
+        if diff < best_diff {
+            best_diff = diff;
+            best = text;
         }
     }
     best

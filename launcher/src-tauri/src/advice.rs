@@ -184,6 +184,23 @@ fn item(
     }
 }
 
+/// The texture detail a card's memory holds at `pixels` of output.
+///
+/// Series X at 1440p and above fills a 12 GB card: a run on an RTX 5070 at
+/// 2560x1440 with ray tracing and frame generation sat at 10.2 GB of a
+/// 10.5 GB budget for minutes and then crashed. One level down takes about
+/// three quarters off the nearest textures and leaves that margin.
+fn texture_detail_for(vram_gb: f64, pixels: u32, console: &str) -> &'static str {
+    let big_output = pixels >= 2560 * 1440;
+    if vram_gb < 7.0 {
+        "2 levels down"
+    } else if big_output && (vram_gb < 9.0 || (vram_gb < 13.0 && console != "series-s")) {
+        "1 level down"
+    } else {
+        "default"
+    }
+}
+
 fn current_of<'a>(current: &'a BTreeMap<String, String>, key: &str) -> &'a str {
     current.get(key).map(String::as_str).unwrap_or("")
 }
@@ -331,13 +348,7 @@ pub fn recommend(current: &BTreeMap<String, String>) -> Recommendation {
 
     // --- Texture detail ---------------------------------------------------
     let tex_now = current_of(current, "texture_detail");
-    let want_tex = if p.vram_gb < 7.0 {
-        "2 levels down"
-    } else if p.vram_gb < 9.0 && p.width * p.height >= 2560 * 1440 {
-        "1 level down"
-    } else {
-        "default"
-    };
+    let want_tex = texture_detail_for(p.vram_gb, p.width * p.height, current_of(current, "launch.console"));
     if !tex_now.is_empty() && tex_now.to_ascii_lowercase() != want_tex {
         score -= 12;
         items.push(item(
@@ -453,6 +464,19 @@ pub fn recommend(current: &BTreeMap<String, String>) -> Recommendation {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_12_gb_card_at_1440p_series_x_keeps_a_memory_margin() {
+        let qhd = 2560 * 1440;
+        let fhd = 1920 * 1080;
+        assert_eq!(texture_detail_for(11.9, qhd, "series-x"), "1 level down");
+        assert_eq!(texture_detail_for(11.9, qhd, ""), "1 level down", "unset console is Series X");
+        assert_eq!(texture_detail_for(11.9, qhd, "series-s"), "default");
+        assert_eq!(texture_detail_for(11.9, fhd, "series-x"), "default");
+        assert_eq!(texture_detail_for(16.0, qhd, "series-x"), "default");
+        assert_eq!(texture_detail_for(8.0, qhd, "series-s"), "1 level down");
+        assert_eq!(texture_detail_for(6.0, fhd, "series-s"), "2 levels down");
+    }
 
     #[test]
     fn tiers_follow_the_card_name_and_fall_back_on_memory() {

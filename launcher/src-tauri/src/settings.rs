@@ -10,7 +10,7 @@ use serde::Serialize;
 #[allow(dead_code)]
 #[path = "title_settings.rs"]
 mod title;
-pub use title::{nearest_supported_resolution, Page, SETTINGS};
+pub use title::{nearest_supported_resolution, nearest_supported_resolution_for, Page, SETTINGS};
 
 pub type Values = BTreeMap<String, String>;
 pub const DEFAULT: &str = "default";
@@ -263,6 +263,31 @@ pub fn save(data_dir: &Path, changes: &Values) -> Result<Values> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn native_resolution_follows_the_screen_shape() {
+        let pick = nearest_supported_resolution_for;
+        // 16:9 and 16:10 screens: the nearest 16:9 size.
+        assert_eq!(pick(2560, 1440, false), "2560x1440");
+        assert_eq!(pick(2560, 1440, true), "2560x1440", "ultrawide on changes nothing on 16:9");
+        assert_eq!(pick(1920, 1200, false), "1920x1080");
+        assert_eq!(pick(1366, 768, false), "1280x720");
+        assert_eq!(pick(3840, 2160, false), "3840x2160");
+        // A portrait screen counts as the landscape picture it shows.
+        assert_eq!(pick(1080, 1920, false), "1920x1080");
+        // 21:9: its own size only with Ultrawide on, else 16:9 at its height.
+        assert_eq!(pick(3440, 1440, true), "3440x1440");
+        assert_eq!(pick(3440, 1440, false), "2560x1440");
+        assert_eq!(pick(2560, 1080, true), "3440x1440", "not the 16:9 2560x1440");
+        assert_eq!(pick(2560, 1080, false), "1920x1080");
+        assert_eq!(pick(3840, 1600, true), "3440x1440");
+        // 32:9.
+        assert_eq!(pick(5120, 1440, true), "5120x1440");
+        assert_eq!(pick(3840, 1080, true), "5120x1440");
+        assert_eq!(pick(5120, 1440, false), "2560x1440");
+        // The old entry point never picks an ultrawide size.
+        assert_eq!(nearest_supported_resolution(3440, 1440), "2560x1440");
+    }
 
     #[test]
     fn upscaler_mode_native_loads_by_text_and_number() {

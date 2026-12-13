@@ -872,6 +872,10 @@ export const fr: Record<string, string> = {
     'Activé : la caméra reste où tu la laisses. Désactivé : elle revient seule. F8 fait défiler les modes en jeu.',
   'Only used with DLSS Frame Generation.': 'Utilisé seulement avec la Frame Gen DLSS.',
   'Only when Upscaler is enabled.': 'Seulement quand la mise à l’échelle est activée.',
+  'This LarpCeption build has no game-language switch: the game uses the Windows display language.':
+    'Cette version de LarpCeption ne sait pas changer la langue du jeu : le jeu suit la langue d’affichage de Windows.',
+  'Not supported by the installed LarpCeption build: the engine ignores this option.':
+    'Pas pris en charge par la version de LarpCeption installée : le moteur ignore ce réglage.',
   'Only when Upscaler is set to DLSS or Auto (FSR/XeSS handle sharpening).':
     'Seulement quand la mise à l’échelle est sur DLSS ou Auto (FSR/XeSS gèrent la netteté).',
   'Only when Upscaler is set to DLSS or Auto.':
@@ -999,6 +1003,9 @@ export const fr: Record<string, string> = {
   'Text': 'Texte',
   'Texture detail: 2 levels down': 'Détail des textures : 2 niveaux en moins',
   'Texture detail: Full': 'Détail des textures : complet',
+  'Texture detail: 1 level down': 'Détail des textures : 1 niveau en moins',
+  'At {0} GB, Series X at this resolution fills the card\'s memory until the game crashes. One level down frees about a gigabyte with almost no visible difference.':
+    'Avec {0} Go, le profil Series X à cette résolution remplit la mémoire de la carte jusqu’au crash du jeu. Un niveau en moins libère environ un gigaoctet, sans différence visible ou presque.',
   'The launcher restarted on the new version.': 'Le launcher a redémarré sur la nouvelle version.',
   'Throttle': 'Gaz',
   'Throttle down / descend': 'Gaz - / descendre',

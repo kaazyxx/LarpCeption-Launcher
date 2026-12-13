@@ -70,6 +70,16 @@ fn hardware_info() -> hardware::Hardware {
     hardware::detect()
 }
 
+/// The optional launch variables the installed engine reads; `None` when no
+/// engine is installed at that path yet.
+#[tauri::command]
+async fn engine_env_support(larp_exe: PathBuf) -> Option<Vec<String>> {
+    tauri::async_runtime::spawn_blocking(move || process::engine_env_support(&larp_exe))
+        .await
+        .ok()
+        .flatten()
+}
+
 #[tauri::command]
 fn check_path(key: String, path: PathBuf) -> Reply<()> {
     reply(validate_path(&key, &path))
@@ -506,6 +516,7 @@ fn main() {
         .invoke_handler(tauri::generate_handler![
             bootstrap,
             hardware_info,
+            engine_env_support,
             pc_recommendation,
             check_path,
             save_config,
