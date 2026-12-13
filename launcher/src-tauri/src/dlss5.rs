@@ -13,6 +13,14 @@
 //!    blue-noise texture; it computes the motion vectors for DX12 games.
 //! 5. `ReShade.ini`, `ReShadePreset.ini` and `dlss5-feed.cfg` — search paths,
 //!    `DLSS5_MV_PROVIDER=3`, `Lumenite_Kernel` above `DLSS5_Feed`.
+//! 6. The neural consumer: RenoDX DLSS5 (`renodx-dlss5.addon64`) and NVIDIA's
+//!    DLSSNR runtime (`nvngx_dlssnr.dll`), from the RHI repository — the same
+//!    source DLSS5-Feeder's own installer takes them from. The feeder only
+//!    manufactures the DLSS request; without this add-on there is no neural
+//!    pass and no "DLSS 5 Neural Rendering" panel in the ReShade overlay
+//!    (its log line reads `renodx-dlss5*.addon64 not found next to this
+//!    add-on`). A plain `nvngx_dlss.dll` copy from the game's own
+//!    `streamline\` folder goes beside it when the game ships one.
 //!
 //! `data\` and `cache\` are never read or written. A marker listing every file
 //! placed here makes the section show "installed" and lets a clean removal take
@@ -47,6 +55,11 @@ const RESHADE_PROXY: &str = "dxgi.dll";
 const FEEDER_ADDON: &str = "dlss5-feed.addon64";
 const FEEDER_FX: &str = "DLSS5_Feed.fx";
 const FEEDER_CFG: &str = "dlss5-feed.cfg";
+/// Where the RenoDX DLSS5 add-on and NVIDIA's DLSSNR runtime are published.
+const RHI_REPO: &str = "RankFTW/rhi-repo";
+const RENODX_ADDON: &str = "renodx-dlss5.addon64";
+const DLSSNR_DLL: &str = "nvngx_dlssnr.dll";
+const DLSS_DLL: &str = "nvngx_dlss.dll";
 const MARKER: &str = ".larpception-dlss5.json";
 const MV_PROVIDER_DEFINE: &str = "DLSS5_MV_PROVIDER=3";
 const TECHNIQUE_LUMENITE: &str = "Lumenite_Kernel@lumenite_Kernel.fx";
@@ -63,6 +76,8 @@ pub struct Dlss5Info {
     pub feeder_version: Option<String>,
     /// The ReShade version the install came from.
     pub reshade_version: Option<String>,
+    /// The RenoDX DLSS5 add-on release the install came from.
+    pub renodx_version: Option<String>,
     /// Seconds since the epoch, formatted by the interface.
     pub installed_at: Option<u64>,
     /// Files placed, relative to the game folder.
@@ -73,14 +88,14 @@ pub struct Dlss5Info {
     pub problem: Option<String>,
 }
 
-#[derive(Deserialize)]
+#[derive(Clone, Deserialize)]
 struct GitHubRelease {
     tag_name: String,
     #[serde(default)]
     assets: Vec<GitHubAsset>,
 }
 
-#[derive(Deserialize)]
+#[derive(Clone, Deserialize)]
 struct GitHubAsset {
     name: String,
     browser_download_url: String,
@@ -90,6 +105,8 @@ struct GitHubAsset {
 struct Marker {
     feeder: String,
     reshade: String,
+    #[serde(default)]
+    renodx: Option<String>,
     installed_at: u64,
     files: Vec<String>,
 }
@@ -397,6 +414,13 @@ fn write_reshade_ini(game: &Path) -> Result<()> {
         MV_PROVIDER_DEFINE,
     );
     ini.set("GENERAL", "PreprocessorDefinitions", &defines);
+    // Load the neural consumer from DllMain: it hooks the game's NGX calls,
+    // which are already running by the time a late add-on load would see them.
+    let addons = ensure_search_paths(
+        &ini.get("ADDON", "LoadFromDllMain").unwrap_or_default(),
+        RENODX_ADDON,
+    );
+    ini.set("ADDON", "LoadFromDllMain", &addons);
     ini.save(&path)
 }
 
@@ -468,6 +492,45 @@ auto_profile=\n";
     fs::write(&path, text).with_context(|| format!("Writing {}", path.display()))
 }
 
+/// The newest RHI release whose tag starts with `prefix` (the endpoint
+/// returns newest first), preferring a `-nvidia` signed build when asked:
+/// the DLSSNR tags carry both NVIDIA's signed runtime and community patches,
+/// and only the signed one creates the neural feature on RTX 50 cards.
+fn pick_rhi_release<'a>(
+    releases: &'a [GitHubRelease],
+    prefix: &str,
+    prefer_nvidia: bool,
+) -> Option<&'a GitHubRelease> {
+    let matches = |release: &GitHubRelease| {
+        release.tag_name.to_ascii_lowercase().starts_with(prefix)
+    };
+    if prefer_nvidia {
+        if let Some(release) = releases
+            .iter()
+            .find(|release| matches(release) && release.tag_name.to_ascii_lowercase().ends_with("-nvidia"))
+        {
+            return Some(release);
+        }
+    }
+    releases.iter().find(|release| matches(release))
+}
+
+fn rhi_release(
+    client: &reqwest::blocking::Client,
+    base: &Path,
+    prefix: &str,
+    prefer_nvidia: bool,
+    cache_key: &str,
+) -> Result<GitHubRelease> {
+    let url = format!("https://api.github.com/repos/{RHI_REPO}/releases?per_page=50");
+    let body = crate::updater::cached_release(client, &url, Some(base), cache_key)?;
+    let releases: Vec<GitHubRelease> =
+        serde_json::from_str(&body).context("Parsing the RHI release list")?;
+    pick_rhi_release(&releases, prefix, prefer_nvidia).cloned().with_context(|| {
+        format!("The RHI repository publishes no release tagged {prefix}*")
+    })
+}
+
 /// LumeniteFX: `Shaders/lumenite_*.fx`, `Shaders/include/*.fxh` and the
 /// blue-noise texture, keeping their own folder names.
 fn install_lumenite(zip_path: &Path, game: &Path) -> Result<Vec<String>> {
@@ -530,6 +593,9 @@ pub fn check(exe: &Path) -> Result<Dlss5Info> {
     let files = marker.as_ref().map(|marker| marker.files.clone()).unwrap_or_default();
     info.feeder_version = marker.as_ref().map(|marker| marker.feeder.clone());
     info.reshade_version = marker.as_ref().map(|marker| marker.reshade.clone());
+    info.renodx_version = marker
+        .as_ref()
+        .and_then(|marker| marker.renodx.clone());
     info.installed_at = marker.as_ref().map(|marker| marker.installed_at);
     info.missing = files
         .iter()
@@ -541,6 +607,8 @@ pub fn check(exe: &Path) -> Result<Dlss5Info> {
         RESHADE_PROXY,
         FEEDER_ADDON,
         FEEDER_CFG,
+        RENODX_ADDON,
+        DLSSNR_DLL,
         "reshade-shaders/Shaders/DLSS5_Feed.fx",
         "ReShadePreset.ini",
     ];
@@ -630,9 +698,75 @@ pub fn install(base: &Path, exe: &Path, app: Option<&AppHandle>) -> Result<Dlss5
     written.push("ReShadePreset.ini".to_owned());
     written.push(FEEDER_CFG.to_owned());
 
+    // 6. The neural consumer: RenoDX DLSS5 add-on + NVIDIA's DLSSNR runtime.
+    //    The feeder manufactures the DLSS request, but this add-on is what
+    //    answers it with the neural pass and the overlay panel; DLSS5-Feeder's
+    //    own installer always places the pair together.
+    let renodx = rhi_release(&client, base, "renodx-dlss5-", false, "rhi-renodx")?;
+    let renodx_version = renodx
+        .tag_name
+        .trim_start_matches("renodx-dlss5-")
+        .to_owned();
+    let renodx_asset = renodx
+        .assets
+        .iter()
+        .find(|asset| asset.name.to_ascii_lowercase().ends_with(".zip"))
+        .with_context(|| format!("RenoDX DLSS5 {} publishes no zip", renodx.tag_name))?;
+    let renodx_zip = work.path().join("renodx-dlss5.zip");
+    download(
+        &client,
+        &renodx_asset.browser_download_url,
+        &renodx_zip,
+        "RenoDX DLSS5",
+        app,
+    )?;
+    extract_named(&renodx_zip, RENODX_ADDON, &game.join(RENODX_ADDON))?;
+    written.push(RENODX_ADDON.to_owned());
+    emit(
+        app,
+        "dlss5",
+        format!("RenoDX DLSS5 {renodx_version} in place"),
+        0,
+        None,
+    );
+
+    let dlssnr = rhi_release(&client, base, "dlssnr-", true, "rhi-dlssnr")?;
+    let dlssnr_asset = dlssnr
+        .assets
+        .iter()
+        .find(|asset| asset.name.to_ascii_lowercase().ends_with(".zip"))
+        .with_context(|| format!("DLSSNR {} publishes no zip", dlssnr.tag_name))?;
+    let dlssnr_zip = work.path().join("dlssnr.zip");
+    download(
+        &client,
+        &dlssnr_asset.browser_download_url,
+        &dlssnr_zip,
+        "DLSS 5 neural runtime (NVIDIA)",
+        app,
+    )?;
+    extract_named(&dlssnr_zip, DLSSNR_DLL, &game.join(DLSSNR_DLL))?;
+    written.push(DLSSNR_DLL.to_owned());
+
+    // The consumer also wants a plain nvngx_dlss.dll beside the game. The
+    // game's own copy is the matching version, so take it from there first.
+    let dlss_beside = game.join(DLSS_DLL);
+    if !dlss_beside.is_file() {
+        for sub in ["streamline", "dlss"] {
+            let src = game.join(sub).join(DLSS_DLL);
+            if src.is_file() {
+                fs::copy(&src, &dlss_beside).with_context(|| {
+                    format!("Copying {} beside the game", src.display())
+                })?;
+                written.push(DLSS_DLL.to_owned());
+                break;
+            }
+        }
+    }
+
     let marker = Marker {
         feeder: feeder.clone(),
         reshade: reshade.clone(),
+        renodx: Some(renodx_version),
         installed_at: now_secs(),
         files: written,
     };
@@ -800,4 +934,33 @@ mod tests {
         assert!(!game.join("dlss5-feed.addon64").exists());
         assert!(check(&exe).unwrap().files.is_empty());
     }
+    #[test]
+    fn the_rhi_picker_takes_the_newest_match_and_prefers_signed_nr() {
+        let mk = |tag: &str| GitHubRelease {
+            tag_name: tag.to_owned(),
+            assets: Vec::new(),
+        };
+        let releases = vec![
+            mk("dlss-enabler-4.10.2"),
+            mk("dlssnr-310.9.16"),
+            mk("dlssnr-310.9.16-nvidia"),
+            mk("renodx-dlss5-10.8.0"),
+        ];
+        assert_eq!(
+            pick_rhi_release(&releases, "renodx-dlss5-", false)
+                .unwrap()
+                .tag_name,
+            "renodx-dlss5-10.8.0"
+        );
+        assert_eq!(
+            pick_rhi_release(&releases, "dlssnr-", true).unwrap().tag_name,
+            "dlssnr-310.9.16-nvidia"
+        );
+        assert_eq!(
+            pick_rhi_release(&releases, "dlssnr-", false).unwrap().tag_name,
+            "dlssnr-310.9.16"
+        );
+        assert!(pick_rhi_release(&releases, "nope-", false).is_none());
+    }
+
 }

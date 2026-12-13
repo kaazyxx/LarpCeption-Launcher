@@ -1673,10 +1673,11 @@ function renderDlss5Section(): string {
   } else if (info?.installed) {
     const when = info.installedAt ? new Date(info.installedAt * 1000).toLocaleDateString() : ''
     status = t(
-      'Installed ({0} files) · Feeder {1} · ReShade {2} · {3}',
+      'Installed ({0} files) · Feeder {1} · ReShade {2} · RenoDX {3} · {4}',
       info.files.length,
       info.feederVersion ?? '?',
       info.reshadeVersion ?? '?',
+      info.renodxVersion ?? '?',
       when,
     )
   } else if (info) {
@@ -1702,7 +1703,7 @@ function renderDlss5Section(): string {
       <h3 class="adv-section-title">${esc(t('DLSS 5 — Neural Rendering'))}</h3>
       <p class="adv-section-hint">${esc(
         t(
-          "DLSS 5 replaces the upscaler with the leaked neural build: ReShade plus the DLSS5-Feeder add-on, with LumeniteFX supplying the motion vectors. The launcher installs it itself, straight into the game folder — ReShade becomes dxgi.dll, the effects go under reshade-shaders\\. In game, F6 toggles neural rendering and F10 opens ReShade's own settings. Needs an RTX card.",
+          "DLSS 5 replaces the upscaler with the leaked neural build: ReShade, the DLSS5-Feeder add-on (LumeniteFX supplies its motion vectors), the RenoDX DLSS5 neural consumer and the NVIDIA DLSSNR runtime. The launcher installs it itself, straight into the game folder — ReShade becomes dxgi.dll, the effects go under reshade-shaders\\. In game, Home opens ReShade: the DLSS 5 Neural Rendering tab (F6 inside it) drives the neural pass. Needs an RTX card.",
         ),
       )}</p>
       <div class="flat-rows">

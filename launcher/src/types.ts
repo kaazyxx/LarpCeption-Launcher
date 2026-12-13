@@ -131,6 +131,7 @@ export interface Dlss5Info {
   installed: boolean
   feederVersion: string | null
   reshadeVersion: string | null
+  renodxVersion: string | null
   installedAt: number | null
   files: string[]
   missing: string[]

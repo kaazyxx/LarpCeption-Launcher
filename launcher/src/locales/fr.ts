@@ -1431,4 +1431,8 @@ export const fr: Record<string, string> = {
     'Interagir / Entrer-Sortir du véhicule (Y)',
   'Left stick click in this title: holds the run on foot, sounds the horn at the wheel, works the landing gear in an aircraft. The ini calls it `crouch` ÔÇö Shift in the Classic PC layout.':
     'Clic du stick gauche dans ce jeu : maintient la course à pied, klaxonne au volant, commande le train d\'atterrissage en avion. Le fichier ini l\'appelle `crouch` — Maj dans la disposition Classic PC.',
+  'Installed ({0} files) · Feeder {1} · ReShade {2} · RenoDX {3} · {4}':
+    'Installé ({0} fichiers) · Feeder {1} · ReShade {2} · RenoDX {3} · {4}',
+  'DLSS 5 replaces the upscaler with the leaked neural build: ReShade, the DLSS5-Feeder add-on (LumeniteFX supplies its motion vectors), the RenoDX DLSS5 neural consumer and the NVIDIA DLSSNR runtime. The launcher installs it itself, straight into the game folder — ReShade becomes dxgi.dll, the effects go under reshade-shaders\\. In game, Home opens ReShade: the DLSS 5 Neural Rendering tab (F6 inside it) drives the neural pass. Needs an RTX card.':
+    'DLSS 5 remplace l\'upscaler par la build neurale leakée : ReShade, l\'add-on DLSS5-Feeder (LumeniteFX lui fournit les vecteurs de mouvement), le consommateur neuronal RenoDX DLSS5 et le runtime DLSSNR de NVIDIA. Le lanceur l\'installe lui-même, directement dans le dossier du jeu — ReShade devient dxgi.dll, les effets vont sous reshade-shaders\\. En jeu, Home ouvre ReShade : l\'onglet DLSS 5 Neural Rendering (F6 dedans) pilote la passe neurale. Nécessite une carte RTX.',
 }
