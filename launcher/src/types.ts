@@ -295,3 +295,10 @@ export interface SaveSource {
   sizeMb: number
   newest: number
 }
+
+/** The last game run's video memory peak and outcome (`last_run`). */
+export interface LastRun {
+  usedMb: number
+  budgetMb: number
+  crashed: boolean
+}

@@ -403,6 +403,61 @@ pub fn frame_generation_blocked(settings: &crate::settings::Values) -> Option<&'
     )
 }
 
+/// What the last game run measured, from the engine's own lines in
+/// `launcher.log` (the Play page's memory gauge shows it).
+#[derive(Clone, Debug, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LastRun {
+    /// The most video memory the card had in use during the run, in MB.
+    pub used_mb: u64,
+    /// Windows' video memory budget for the game at that moment, in MB.
+    pub budget_mb: u64,
+    /// The run ended on an unhandled exception.
+    pub crashed: bool,
+}
+
+/// The last Play run in `log` (the text of `launcher.log`): its peak of
+/// "the card's own in use N MB of a budget of M MB" and whether it crashed.
+/// `None` when no Play run with a memory line is there.
+pub fn last_run_in(log: &str) -> Option<LastRun> {
+    let start = log.rfind("Play • ")?;
+    let run = &log[start..];
+    const USED: &str = "the card's own in use ";
+    const BUDGET: &str = " MB of a budget of ";
+    let mut peak: Option<(u64, u64)> = None;
+    for line in run.lines() {
+        let Some(at) = line.find(USED) else { continue };
+        let rest = &line[at + USED.len()..];
+        let Some(mid) = rest.find(BUDGET) else { continue };
+        let used: u64 = match rest[..mid].trim().parse() {
+            Ok(v) => v,
+            Err(_) => continue,
+        };
+        let budget_text = &rest[mid + BUDGET.len()..];
+        let digits: String = budget_text.chars().take_while(char::is_ascii_digit).collect();
+        let Ok(budget) = digits.parse::<u64>() else { continue };
+        if peak.is_none_or(|(u, _)| used > u) {
+            peak = Some((used, budget));
+        }
+    }
+    let (used_mb, budget_mb) = peak?;
+    Some(LastRun { used_mb, budget_mb, crashed: run.contains("unhandled exception") })
+}
+
+/// [`last_run_in`] on `<base>\logs\launcher.log`, reading only its last 16 MB.
+pub fn last_run(base: &Path) -> Option<LastRun> {
+    use std::io::{Read, Seek, SeekFrom};
+    let mut file = fs::File::open(base.join("logs").join("launcher.log")).ok()?;
+    let len = file.metadata().ok()?.len();
+    const TAIL: u64 = 16 * 1024 * 1024;
+    if len > TAIL {
+        file.seek(SeekFrom::Start(len - TAIL)).ok()?;
+    }
+    let mut bytes = Vec::new();
+    file.read_to_end(&mut bytes).ok()?;
+    last_run_in(&String::from_utf8_lossy(&bytes))
+}
+
 /// Launch variables that only some LarpCeption builds read. The launcher checks
 /// the installed `larp.exe` for each name (see [`engine_env_support`]) so the
 /// settings page can grey out an option the engine would silently ignore.
@@ -1374,6 +1429,29 @@ fn diagnose_cpp_exception(kind: Kind, crash_tail: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_last_runs_memory_peak_and_crash_are_read_from_the_log() {
+        let line = |used: u64, budget: u64| {
+            format!("[stderr] 2026-12-13T13:21:46Z  INFO larp_gpu::host:   card memory, the system's count: the card's own in use {used} MB of a budget of {budget} MB, the PC's shared with the card in use 1157 MB of 15506 MB\n")
+        };
+        let mut log = String::from("[launcher] Play • C:\\old\\larp.exe\n");
+        log += &line(11000, 11500);
+        log += "larp: unhandled exception 0xc0000005\n";
+        log += "[launcher] Play • C:\\new\\larp.exe\n";
+        log += &line(9989, 10527);
+        log += &line(10378, 10535);
+        log += &line(10196, 10547);
+        assert_eq!(
+            last_run_in(&log),
+            Some(LastRun { used_mb: 10378, budget_mb: 10535, crashed: false }),
+            "only the last run counts"
+        );
+        log += "larp: unhandled exception 0xc0000005 at larp-image.dll+0x3de5770\n";
+        assert!(last_run_in(&log).unwrap().crashed);
+        assert_eq!(last_run_in("[launcher] Play • x\nno memory lines\n"), None);
+        assert_eq!(last_run_in(""), None);
+    }
 
     #[test]
     fn a_launch_on_mvfg_keeps_the_unlocker_and_streamline_out() {

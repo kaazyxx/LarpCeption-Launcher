@@ -453,6 +453,13 @@ fn open_link(name: String) -> Reply<()> {
     })())
 }
 
+/// The memory peak and outcome of the last game run, from `launcher.log`.
+#[tauri::command]
+async fn last_run(state: State<'_, Launcher>) -> Result<Option<process::LastRun>, String> {
+    let base = state.base.clone();
+    Ok(tauri::async_runtime::spawn_blocking(move || process::last_run(&base)).await.ok().flatten())
+}
+
 #[tauri::command]
 fn open_logs(state: State<'_, Launcher>) -> Reply<()> {
     reply((|| {
@@ -517,6 +524,7 @@ fn main() {
             bootstrap,
             hardware_info,
             engine_env_support,
+            last_run,
             pc_recommendation,
             check_path,
             save_config,

@@ -54,6 +54,7 @@ import type {
   Definition,
   Dlss5Info,
   Hardware,
+  LastRun,
   LauncherUpdate,
   Language,
   LaunchOptions,
@@ -144,6 +145,8 @@ let updateDismissed = false
 // DLSS5 One-Click: the launcher fetches and opens it; the game folder it is
 // pointed at is the one LarpCeption runs from.
 let dlss5Info: Dlss5Info | undefined
+/** The last game run's memory peak, read from launcher.log (`last_run`). */
+let lastRun: LastRun | undefined
 let dlss5Loading = false
 let dlss5Busy = false
 let dlss5Checked = false
@@ -1420,6 +1423,7 @@ function renderQuickGraphicsInner(): string {
 function updateQuickGraphics(): void {
   const host = el('quick-graphics-body')
   if (host) host.innerHTML = renderQuickGraphicsInner()
+  updatePlayOverview()
   updateChrome()
 }
 
@@ -1455,6 +1459,229 @@ function renderFactsBarInner(): string {
 function updateFactsBar(): void {
   const bar = el('play-facts')
   if (bar) bar.innerHTML = renderFactsBarInner()
+}
+
+/* ============================================================================
+ * PLAY OVERVIEW (design J): health strip, alerts, profile, memory, picture, pad
+ * ============================================================================ */
+
+type PlayProfileId = 'perf' | 'balanced' | 'quality'
+
+/** One click sets the settings that decide most of the memory and frame rate. */
+const PLAY_PROFILES: { id: PlayProfileId; label: string; note: string; values: Record<string, string> }[] = [
+  {
+    id: 'perf',
+    label: 'Performance',
+    note: 'Textures two levels down and the upscaler on Performance: the most headroom for frame generation.',
+    values: { texture_detail: '2 levels down', upscaler_mode: 'performance' },
+  },
+  {
+    id: 'balanced',
+    label: 'Balanced',
+    note: 'Textures one level down and the upscaler on Balanced: sharp, and well inside a 12 GB card at 1440p.',
+    values: { texture_detail: '1 level down', upscaler_mode: 'balanced' },
+  },
+  {
+    id: 'quality',
+    label: 'Quality',
+    note: 'Full textures and the upscaler on Quality: the best picture, and the most video memory.',
+    values: { texture_detail: 'full', upscaler_mode: 'quality' },
+  },
+]
+
+/** The profile the current settings match, or undefined for a hand-made mix. */
+function currentPlayProfile(): PlayProfileId | undefined {
+  const norm = (key: string, v: string): string => (key === 'texture_detail' && (v === 'default' || v === '0') ? 'full' : v)
+  return PLAY_PROFILES.find(p =>
+    Object.entries(p.values).every(([key, value]) => norm(key, String(settingValue(key) ?? 'default')) === value),
+  )?.id
+}
+
+function applyPlayProfile(id: string): void {
+  const profile = PLAY_PROFILES.find(p => p.id === id)
+  if (!profile) return
+  for (const [key, value] of Object.entries(profile.values)) {
+    values[key] = value
+    pendingSettingWrites[key] = value
+  }
+  void flushSettingWrites(`${t('Profile')}: ${t(profile.label)}`)
+  updatePlayOverview()
+}
+
+async function refreshLastRun(): Promise<void> {
+  try {
+    lastRun = (await invoke<LastRun | null>('last_run')) ?? undefined
+  } catch {
+    lastRun = undefined
+  }
+  updatePlayOverview()
+}
+
+const fgOnValue = (v: unknown): boolean => !!v && v !== 'off' && v !== 'default' && v !== '0'
+
+type Health = { level: 'ok' | 'warn' | 'danger' | 'hollow'; label: string; jump?: string; tab?: string }
+
+function playHealth(): Health[] {
+  const list: Health[] = []
+  const up = settingValue('upscaler')
+  const fg = settingValue('frame_generation')
+  if (!fgOnValue(fg)) list.push({ level: 'hollow', label: t('Frame generation off'), jump: 'upscaling' })
+  else if (up === 'off') list.push({ level: 'danger', label: t('Frame generation blocked'), jump: 'upscaling' })
+  else list.push({ level: 'ok', label: `${t('Frame generation')} ${String(fg).replace('x', '×')}`, jump: 'upscaling' })
+
+  const pad = hardware?.pads?.[0]
+  if (pad && config.launch.padSource === 'auto') list.push({ level: 'warn', label: `${pad.name} · SDL3`, jump: 'keybinds' })
+  else if (pad) list.push({ level: 'ok', label: `${pad.name} · HID`, jump: 'keybinds' })
+  else list.push({ level: 'hollow', label: t('Keyboard and mouse'), jump: 'keybinds' })
+
+  if (bindingsState) {
+    const n = keyConflicts(bindingsState.keys).length
+    list.push(n ? { level: 'warn', label: t('{0} key conflicts', n), jump: 'keybinds' } : { level: 'ok', label: t('No key conflict'), jump: 'keybinds' })
+  }
+  if (lastRun) {
+    const ratio = lastRun.usedMb / Math.max(1, lastRun.budgetMb)
+    list.push({
+      level: ratio >= 0.95 ? 'danger' : ratio >= 0.9 ? 'warn' : 'ok',
+      label: `VRAM ${Math.round(ratio * 100)} %`,
+      jump: 'graphics',
+    })
+  }
+  if (dlss5Info?.installed) {
+    list.push(dlss5Info.problem ? { level: 'warn', label: 'DLSS 5', tab: 'Runtimes' } : { level: 'ok', label: 'DLSS 5', tab: 'Runtimes' })
+  }
+  return list
+}
+
+type PlayAlert = { level: 'warn' | 'danger'; text: string; button?: string; action?: string; profile?: string; jump?: string }
+
+function playAlerts(): PlayAlert[] {
+  const alerts: PlayAlert[] = []
+  if (fgOnValue(settingValue('frame_generation')) && settingValue('upscaler') === 'off') {
+    alerts.push({
+      level: 'danger',
+      text: t('Frame generation is on but the upscaler is off: it never starts with the game’s own upscaling.'),
+      button: t('Fix'),
+      action: 'play-fix-upscaler',
+    })
+  }
+  if (lastRun) {
+    const ratio = lastRun.usedMb / Math.max(1, lastRun.budgetMb)
+    const current = currentPlayProfile()
+    // Balanced already frees about a gigabyte of textures over Full: no need to push further.
+    if (ratio >= 0.93 && current !== 'perf' && current !== 'balanced') {
+      alerts.push({
+        level: lastRun.crashed ? 'danger' : 'warn',
+        text: lastRun.crashed
+          ? t('Your last game crashed with the video memory almost full ({0} %). A lighter profile leaves the card room.', Math.round(ratio * 100))
+          : t('Your last game filled {0} % of the video memory. A lighter profile avoids a crash.', Math.round(ratio * 100)),
+        button: t('Switch to Balanced'),
+        action: 'play-profile',
+        profile: 'balanced',
+      })
+    } else if (lastRun.crashed) {
+      alerts.push({ level: 'warn', text: t('Your last game ended on a crash.'), button: t('Open Logs Folder'), action: 'open-logs' })
+    }
+  }
+  if (bindingsState && keyConflicts(bindingsState.keys).length) {
+    alerts.push({ level: 'warn', text: t('Some keys do two things at once in game.'), button: t('Open controls'), jump: 'keybinds' })
+  }
+  return alerts
+}
+
+function renderPlayOverviewInner(): string {
+  const health = playHealth()
+  const alerts = playAlerts()
+  const worst = health.some(h => h.level === 'danger') ? 'danger' : health.some(h => h.level === 'warn') ? 'warn' : 'ok'
+  const headline = worst === 'ok' ? t('Everything is ready') : worst === 'warn' ? t('Ready, with one thing to look at') : t('Something will get in the way')
+  const chip = (h: Health): string => {
+    const target = h.tab ? `data-tab="${esc(h.tab)}"` : h.jump ? `data-jump-settings="${esc(h.jump)}"` : ''
+    return `<button type="button" class="ov-chip is-${h.level}" ${target}><span class="dot ${h.level === 'hollow' ? 'hollow' : h.level}"></span><span>${esc(h.label)}</span></button>`
+  }
+  const alertHtml = alerts
+    .map(a => {
+      const btn = !a.button
+        ? ''
+        : a.jump
+          ? `<button type="button" class="btn sm primary" data-jump-settings="${esc(a.jump)}">${esc(a.button)}</button>`
+          : `<button type="button" class="btn sm primary" data-action="${esc(a.action ?? '')}"${a.profile ? ` data-profile="${esc(a.profile)}"` : ''}>${esc(a.button)}</button>`
+      return `<div class="ov-alert is-${a.level}" role="status"><span class="dot ${a.level}"></span><span class="ov-alert-text">${esc(a.text)}</span>${btn}</div>`
+    })
+    .join('')
+
+  const current = currentPlayProfile()
+  const profileNote = current ? t(PLAY_PROFILES.find(p => p.id === current)!.note) : t('Your own mix of settings. Pick a profile to reset them in one click.')
+  const profileButtons = PLAY_PROFILES.map(
+    p => `<button type="button" class="seg-btn" data-action="play-profile" data-profile="${p.id}" aria-pressed="${current === p.id}">${esc(t(p.label))}</button>`,
+  ).join('')
+
+  let vramCard: string
+  if (lastRun) {
+    const used = lastRun.usedMb / 1024
+    const budget = lastRun.budgetMb / 1024
+    const ratio = lastRun.usedMb / Math.max(1, lastRun.budgetMb)
+    const level = ratio >= 0.95 ? 'danger' : ratio >= 0.9 ? 'warn' : 'ok'
+    const fmt = (gb: number): string => gb.toFixed(1).replace('.', ',')
+    const sub =
+      level === 'ok'
+        ? t('Peak of your last game. {0} GB to spare.', fmt(Math.max(0, budget - used)))
+        : t('Peak of your last game: too close to the limit, the game can crash in town.')
+    vramCard = `
+      <div class="ov-card">
+        <div class="ov-row"><span class="ov-label">${esc(t('Video memory'))}</span><span class="ov-sub"><b class="ov-num">${fmt(used)}</b> / ${fmt(budget)} ${esc(t('GB'))}</span></div>
+        <div class="ov-gauge is-${level}"><span style="width:${Math.min(100, Math.round(ratio * 100))}%"></span></div>
+        <span class="ov-sub${level === 'ok' ? '' : ' is-' + level}">${esc(sub)}</span>
+      </div>`
+  } else {
+    vramCard = `
+      <div class="ov-card">
+        <span class="ov-label">${esc(t('Video memory'))}</span>
+        <span class="ov-big">${hardware?.vramBytes ? esc(formatBytes(hardware.vramBytes)) : '—'}</span>
+        <span class="ov-sub">${esc(t('Play once and the launcher shows how much of it the game really uses.'))}</span>
+      </div>`
+  }
+
+  const up = settingValue('upscaler')
+  const fg = settingValue('frame_generation')
+  const res = config.launch.resolution === 'native' ? nativeResolutionLabel() : config.launch.resolution === 'default' ? defaultResolutionLabel() : formatChoiceLabel(config.launch.resolution)
+  const upLabel = up === 'default' ? t('Upscaler Auto') : up === 'off' ? t('No upscaler') : String(up).toUpperCase()
+  const fgLabel = fgOnValue(fg) ? `${t('frame generation')} ${String(fg).replace('x', '×')}` : t('no frame generation')
+
+  const pad = hardware?.pads?.[0]
+  const padName = pad ? pad.name : t('Keyboard and mouse')
+  const padSub = pad
+    ? `${config.launch.padSource === 'native' ? t('PlayStation reader (HID)') : t('Auto reader (SDL3)')} · ${config.launch.dsTriggers ? t('adaptive triggers on') : t('adaptive triggers off')}`
+    : t('No PlayStation controller found. Xbox pads work as they are.')
+
+  return `
+    <div class="ov-health">
+      <span class="ov-health-main"><span class="dot ${worst}"></span>${esc(headline)}</span>
+      <span class="ov-sep" aria-hidden="true"></span>
+      ${health.map(chip).join('')}
+    </div>
+    ${alertHtml}
+    <div class="ov-grid">
+      <div class="ov-card">
+        <span class="ov-label">${esc(t('Profile'))}</span>
+        <div class="segmented" role="radiogroup" aria-label="${esc(t('Profile'))}">${profileButtons}</div>
+        <span class="ov-sub">${esc(profileNote)}</span>
+      </div>
+      ${vramCard}
+      <button type="button" class="ov-card ov-link" data-jump-settings="graphics">
+        <span class="ov-label">${esc(t('Picture'))}</span>
+        <span class="ov-big">${esc(res)}</span>
+        <span class="ov-sub">${esc(upLabel)} · ${esc(fgLabel)}</span>
+      </button>
+      <button type="button" class="ov-card ov-link" data-jump-settings="keybinds">
+        <span class="ov-label">${esc(t('Controller'))}</span>
+        <span class="ov-big">${esc(padName)}</span>
+        <span class="ov-sub">${esc(padSub)}</span>
+      </button>
+    </div>`
+}
+
+function updatePlayOverview(): void {
+  const host = el('play-overview')
+  if (host) host.innerHTML = renderPlayOverviewInner()
 }
 
 function renderPlay(): string {
@@ -1504,6 +1731,8 @@ function renderPlay(): string {
             <div class="shader-counter"><dt>Elapsed</dt><dd id="shader-c-elapsed">00:00</dd></div>
           </dl>
         </div>
+
+      <section class="ov" id="play-overview" aria-label="${esc(t('Overview'))}">${renderPlayOverviewInner()}</section>
 
       <section class="quick-card" aria-label="Quick graphics settings">
         <div class="section-head">
@@ -2065,6 +2294,7 @@ async function refreshBindings(notify = false): Promise<void> {
   } finally {
     bindingsLoading = false
     if (tab === 'Settings' && settingsTab === 'keybinds') drawSettingsTabContent()
+    updatePlayOverview()
   }
 }
 
@@ -2088,6 +2318,7 @@ async function persistBindings(label = 'Saved'): Promise<void> {
     setNotice(error, true)
   } finally {
     savingCount = Math.max(0, savingCount - 1)
+    updatePlayOverview()
     updateSyncPill()
   }
 }
@@ -4509,6 +4740,15 @@ async function runAction(name: string, triggerBtn?: HTMLButtonElement): Promise<
     case 'notice-open-setup':
       selectTab('Setup')
       break
+    case 'play-profile':
+      applyPlayProfile(triggerBtn?.dataset.profile ?? '')
+      break
+    case 'play-fix-upscaler':
+      delete values.upscaler
+      pendingSettingWrites.upscaler = 'default'
+      void flushSettingWrites(`${t('Upscaler')}: ${t('Auto')}`)
+      updatePlayOverview()
+      break
     case 'notice-open-graphics':
       settingsTab = 'graphics'
       selectTab('Settings')
@@ -5668,7 +5908,10 @@ async function main(): Promise<void> {
         } else {
           setNotice(process.message, process.failed)
         }
-        if (process.kind === 'play') void refreshSettings()
+        if (process.kind === 'play') {
+          void refreshSettings()
+          void refreshLastRun()
+        }
       }
       updateChrome()
     }),
@@ -5749,6 +5992,8 @@ async function main(): Promise<void> {
   else void refreshSetup()
 
   void refreshEngineEnv()
+  void refreshLastRun()
+  if (!bindingsState) void refreshBindings()
   void invoke<Hardware>('hardware_info')
     .then(result => {
       hardware = result
