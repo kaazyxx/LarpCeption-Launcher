@@ -1423,4 +1423,12 @@ export const fr: Record<string, string> = {
     'Mêlée / saut',
   'Every profile here is the layout this build actually answers: Shift runs (pad A), Space jumps (pad X), Ctrl crouches (pad L3), R reloads (pad B), F enters a vehicle (pad Y). Classic PC and Modern PC are that same stock layout. AZERTY (ZQSD) is the same keys written with French caps, so forward stays under the same finger - the launcher picks it by itself on a French keyboard. Editing any key turns the profile into Custom.':
     'Chaque profil est la disposition à laquelle cette version répond vraiment : Maj court (bouton A), Espace saute (bouton X), Ctrl s\'accroupit (bouton L3), R recharge (bouton B), F entre dans un véhicule (bouton Y). PC classique et PC moderne sont cette même disposition d\'origine. AZERTY (ZQSD) est la même disposition écrite avec les touches françaises, pour que l\'avant reste sous le même doigt - le lanceur la choisit seul sur un clavier français. Modifier une touche transforme le profil en Personnalisé.',
+  'The game\'s jump, on Xbox A: jumps and climbs on foot, hops waves in a boat. The ini calls it `sprint` because the name follows the button, not the effect ÔÇö Space in the Classic PC layout.':
+    'Le saut du jeu, sur le bouton A Xbox : saute et grimpe à pied, fait sauter un bateau sur les vagues. Le fichier ini l\'appelle `sprint` parce que le nom suit le bouton, pas l\'effet — Espace dans la disposition Classic PC.',
+  'Xbox X in this title: punches unarmed and switches weapon in a car. The ini name follows the button ÔÇö Mouse3 / B in the Classic PC layout.':
+    'Touche X Xbox dans ce jeu : donne des coups de poing à mains nues et change d\'arme en voiture. Le nom ini suit le bouton — Mouse3 / B dans la disposition Classic PC.',
+  'Interact / EnterÔÇôExit Vehicle (Y)':
+    'Interagir / Entrer-Sortir du véhicule (Y)',
+  'Left stick click in this title: holds the run on foot, sounds the horn at the wheel, works the landing gear in an aircraft. The ini calls it `crouch` ÔÇö Shift in the Classic PC layout.':
+    'Clic du stick gauche dans ce jeu : maintient la course à pied, klaxonne au volant, commande le train d\'atterrissage en avion. Le fichier ini l\'appelle `crouch` — Maj dans la disposition Classic PC.',
 }
