@@ -1564,6 +1564,9 @@ function playAlerts(): PlayAlert[] {
       action: 'play-fix-upscaler',
     })
   }
+  // A base frame rate too low for frame generation already calls for Performance:
+  // the memory alert then offers the same profile, so the two never disagree.
+  const lowBase = lastRun?.baseFps != null && lastRun.baseFps < 30 && fgOnValue(settingValue('frame_generation'))
   if (lastRun) {
     const ratio = lastRun.usedMb / Math.max(1, lastRun.budgetMb)
     const current = currentPlayProfile()
@@ -1574,9 +1577,9 @@ function playAlerts(): PlayAlert[] {
         text: lastRun.crashed
           ? t('Your last game crashed with the video memory almost full ({0} %). A lighter profile leaves the card room.', Math.round(ratio * 100))
           : t('Your last game filled {0} % of the video memory. A lighter profile avoids a crash.', Math.round(ratio * 100)),
-        button: t('Switch to Balanced'),
+        button: lowBase ? t('Switch to Performance') : t('Switch to Balanced'),
         action: 'play-profile',
-        profile: 'balanced',
+        profile: lowBase ? 'perf' : 'balanced',
       })
     } else if (lastRun.crashed) {
       alerts.push({ level: 'warn', text: t('Your last game ended on a crash.'), button: t('Open Logs Folder'), action: 'open-logs' })
@@ -1589,10 +1592,12 @@ function playAlerts(): PlayAlert[] {
     const fgOn = fgOnValue(settingValue('frame_generation'))
     const current = currentPlayProfile()
     if (fgOn && base < 30) {
+      // The memory alert above already offers Performance: one button is enough.
+      const memoryOffersPerf = alerts.some(a => a.profile === 'perf')
       alerts.push({
         level: 'warn',
         text: t('Your last game ran at {0} fps before frame generation: too low, generated frames add lag without making it smooth. Aim for 40 or more.', fps),
-        button: current === 'perf' ? t('Turn frame generation off') : t('Switch to Performance'),
+        button: memoryOffersPerf ? undefined : current === 'perf' ? t('Turn frame generation off') : t('Switch to Performance'),
         action: current === 'perf' ? 'play-fg-off' : 'play-profile',
         profile: current === 'perf' ? undefined : 'perf',
       })
@@ -1670,6 +1675,16 @@ function renderPlayOverviewInner(): string {
         <span class="ov-sub">${esc(t('Play once and the launcher shows how much of it the game really uses.'))}</span>
       </div>`
   }
+
+  // Same rule as Rust's `process::auto_stream_budget_mb`.
+  const cardGb = (hardware?.vramBytes ?? 0) / 2 ** 30
+  const autoStream = !config.launch.streamBudget && config.launch.console === 'series-x' && cardGb >= 11 && cardGb < 15.5
+  const streamLine = config.launch.streamBudget
+    ? t('Streaming budget: {0} MB (yours).', config.launch.streamBudget)
+    : autoStream
+      ? t('Streaming budget: 5000 MB for this 12 GB card instead of the game’s 6236, so it no longer fills up.')
+      : ''
+  vramCard = vramCard.replace(/<\/div>\s*$/, streamLine ? `<span class="ov-sub">${esc(streamLine)}</span></div>` : '</div>')
 
   const up = settingValue('upscaler')
   const fg = settingValue('frame_generation')
@@ -3047,15 +3062,6 @@ function buildOptimizations(): Optimization[] {
         '2 levels down',
         'Texture detail: 2 levels down',
         `At ${gb.toFixed(1)} GB, full textures fill the card's memory. Two levels down frees the most VRAM with the smallest visible difference.`,
-      )
-    } else if (outputPixels() >= 2560 * 1440 && !isSeriesS() && gb < 13) {
-      // Same rule as Rust's `advice::texture_detail_for`: a 12 GB card on
-      // Series X at 1440p ran out of video memory and crashed.
-      setting(
-        'texture_detail',
-        '1 level down',
-        'Texture detail: 1 level down',
-        `At ${gb.toFixed(1)} GB, Series X at this resolution fills the card's memory until the game crashes. One level down frees about a gigabyte with almost no visible difference.`,
       )
     } else if (gb >= 11) {
       setting(

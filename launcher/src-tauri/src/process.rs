@@ -380,10 +380,37 @@ const OFFICIAL_STABILITY_ENV: &[(&str, &str)] = &[
 /// The card budget (MB) both official launch scripts pass when the user sets none.
 const OFFICIAL_CARD_BUDGET_MB: u64 = 8900;
 
-/// Below the title's own stream pool (3977 MB on Series S) its stream-pool
+/// Below the title's own stream pool on Series S (3977 MB) its stream-pool
 /// deadlock check fires: the `+0x2279daa` crash the v2 release removed
-/// `--stream-budget 3600` for. A smaller saved value is not passed on.
-const MIN_STREAM_BUDGET_MB: u64 = 3977;
+/// `--stream-budget 3600` for. A smaller saved value is not passed on there.
+const MIN_STREAM_BUDGET_SERIES_S_MB: u64 = 3977;
+/// On Series X the title's pool is 6236 MB, sized for the console, and the
+/// engine lowers its categories in proportion; LarpCeption's own setup guide
+/// goes to 3000 MB for 12 GB cards. Nothing under 2000 MB is passed.
+const MIN_STREAM_BUDGET_SERIES_X_MB: u64 = 2000;
+
+/// The streaming budget a launch uses when the user set none: the engine
+/// lowers it by itself only on cards under 10 GB, so a 12 to 15 GB card on
+/// Series X streams the console's whole 6236 MB pool, which put an RTX 5070
+/// at 10.2 GB of a 10.5 GB budget until the game crashed. 5000 MB is the
+/// value Kelvaroq documents for that band (it measures Series X at 9.3 to
+/// 9.6 GB, 10 GB at the peak), between the title's 6236 and the 3000 MB
+/// LarpCeption's guide gives. Other cards and Series S keep the engine's own.
+pub fn auto_stream_budget_mb(console: &str, vram_bytes: Option<u64>) -> Option<u64> {
+    let gb = vram_bytes? as f64 / (1u64 << 30) as f64;
+    (console == "series-x" && (11.0..15.5).contains(&gb)).then_some(5000)
+}
+
+/// The streaming budget passed at launch: the user's, if the title can take
+/// it on that console, else [`auto_stream_budget_mb`].
+pub fn launch_stream_budget_mb(console: &str, saved: Option<u64>, vram_bytes: Option<u64>) -> Option<u64> {
+    let floor = if console == "series-s" { MIN_STREAM_BUDGET_SERIES_S_MB } else { MIN_STREAM_BUDGET_SERIES_X_MB };
+    match saved {
+        Some(mb) if mb >= floor => Some(mb),
+        Some(_) => None,
+        None => auto_stream_budget_mb(console, vram_bytes),
+    }
+}
 
 /// Why frame generation, asked for in `settings`, can never start, or `None`.
 ///
@@ -882,7 +909,14 @@ fn prepare_command(config: &Config, root: &Path, kind: Kind) -> Result<Command> 
         .arg("--execute")
         .args(["--console", &launch.console]);
     for (flag, value) in [
-        ("--stream-budget", launch.stream_budget.filter(|&mb| mb >= MIN_STREAM_BUDGET_MB)),
+        (
+            "--stream-budget",
+            launch_stream_budget_mb(
+                &launch.console,
+                launch.stream_budget,
+                crate::hardware::detect().vram_bytes.map(|b| b as u64),
+            ),
+        ),
         ("--card-budget", launch.card_budget.or(Some(OFFICIAL_CARD_BUDGET_MB))),
     ] {
         if let Some(value) = value {
@@ -1461,6 +1495,23 @@ fn diagnose_cpp_exception(kind: Kind, crash_tail: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn streaming_budget_follows_the_card_and_the_console() {
+        const GB: u64 = 1 << 30;
+        // 12 GB on Series X: the title's 6236 MB pool filled the card; 5000 MB by default.
+        assert_eq!(launch_stream_budget_mb("series-x", None, Some(12 * GB)), Some(5000));
+        assert_eq!(launch_stream_budget_mb("series-x", None, Some(12 * GB - (300 << 20))), Some(5000), "a 12 GB card reports a little less");
+        assert_eq!(launch_stream_budget_mb("series-x", None, Some(16 * GB)), None, "16 GB keeps the game's own");
+        assert_eq!(launch_stream_budget_mb("series-x", None, Some(8 * GB)), None, "under 10 GB the engine lowers it itself");
+        assert_eq!(launch_stream_budget_mb("series-s", None, Some(12 * GB)), None);
+        assert_eq!(launch_stream_budget_mb("series-x", None, None), None);
+        // A saved value wins where the title can take it.
+        assert_eq!(launch_stream_budget_mb("series-x", Some(3000), Some(12 * GB)), Some(3000));
+        assert_eq!(launch_stream_budget_mb("series-x", Some(1500), Some(12 * GB)), None);
+        assert_eq!(launch_stream_budget_mb("series-s", Some(3600), Some(8 * GB)), None, "the +0x2279daa crash");
+        assert_eq!(launch_stream_budget_mb("series-s", Some(4000), Some(8 * GB)), Some(4000));
+    }
 
     #[test]
     fn the_last_runs_memory_peak_and_crash_are_read_from_the_log() {

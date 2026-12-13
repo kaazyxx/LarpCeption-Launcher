@@ -1160,6 +1160,11 @@ export const fr: Record<string, string> = {
   'Hardware-accelerated GPU scheduling': 'Planification GPU accélérée par le matériel',
   'Frame generation (MFG Unlocker)': 'Génération d’images (MFG Unlocker)',
   'Key conflicts': 'Conflits de touches',
+  'Streaming budget: {0} MB (yours).': 'Budget de streaming : {0} Mo (le tien).',
+  'Streaming budget: 5000 MB for this 12 GB card instead of the game’s 6236, so it no longer fills up.':
+    'Budget de streaming : 5000 Mo pour cette carte de 12 Go au lieu des 6236 du jeu, pour qu’elle ne sature plus.',
+  'Caps texture and geometry streaming memory requested by the title. Empty: the game\'s own, except 5000 MB for a 12 to 15 GB card on Series X, which the full pool fills. Series S never goes under 3977 MB (lower crashes the title).':
+    'Plafonne la mémoire de streaming des textures et de la géométrie. Vide : celle du jeu, sauf 5000 Mo pour une carte de 12 à 15 Go en Series X, que le pool complet remplit. La Series S ne descend jamais sous 3977 Mo (en dessous, le jeu plante).',
   'Graphics driver updated ({0} → {1}): the shaders prepared for the old driver no longer apply. Prepare them again before playing to avoid stutter.':
     'Pilote graphique mis à jour ({0} → {1}) : les shaders préparés pour l’ancien pilote ne servent plus. Prépare-les à nouveau avant de jouer pour éviter les saccades.',
   'Your last game ran at {0} fps before frame generation: too low, generated frames add lag without making it smooth. Aim for 40 or more.': 'Ta dernière partie tournait à {0} images/s avant la génération d’images : trop bas, les images générées ajoutent du retard sans rendre le jeu fluide. Vise 40 ou plus.',
