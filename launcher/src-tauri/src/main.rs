@@ -249,7 +249,7 @@ async fn import_runtime(
 /// The LarpCeption build this PC needs, from its processor.
 fn recommended_build() -> (updater::Build, hardware::Cpu) {
     let cpu = hardware::cpu();
-    (updater::Build::for_cpu(&cpu.brand, cpu.avx512), cpu)
+    (updater::Build::for_cpu(&cpu.brand, cpu.avx512, cpu.vaes), cpu)
 }
 
 #[tauri::command]

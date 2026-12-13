@@ -289,14 +289,13 @@ function isIntelGpu(): boolean {
 
 function frameGenerationOptions(): SegmentedOption[] {
   const gen = settingValue('frame_generator')
-  const xessNonIntel = gen === 'xess' && !isIntelGpu()
-  const fsrOnly2x = gen === 'fsr'
-  if (!xessNonIntel && !fsrOnly2x) return segmentedTitleControls.frame_generation
-  const reason = fsrOnly2x
-    ? 'FSR Frame Generation supports 2× only.'
-    : 'Intel XeSS Frame Generation runs at 2× on NVIDIA/AMD GPUs (3×/4× require Intel Arc).'
+  // FSR's and DittoSR's generators make one frame; DLSS / Skodar / MVFG go
+  // up to 6x (the engine clamps to what the card offers).
+  const only2x = gen === 'fsr' || gen === 'ditto'
+  if (!only2x) return segmentedTitleControls.frame_generation
+  const reason = gen === 'fsr' ? 'FSR Frame Generation supports 2× only.' : 'DittoSR Frame Generation supports 2× only.'
   return segmentedTitleControls.frame_generation.map(opt =>
-    opt.value === '3x' || opt.value === '4x' ? { ...opt, disabled: true, title: reason } : opt,
+    ['3x', '4x', '5x', '6x'].includes(opt.value) ? { ...opt, disabled: true, title: reason } : opt,
   )
 }
 
@@ -450,7 +449,7 @@ function getFieldDimState(key: string): { disabled: boolean; offHint?: string } 
   }
   if (key === 'useMfgUnlocker') {
     if (fgOff) return { disabled: true, offHint: 'Turn on Frame Generation above to use MFG-Unlocker.' }
-    if (gen === 'fsr' || gen === 'xess') return { disabled: true, offHint: 'Only used with DLSS Frame Generation.' }
+    if (gen === 'fsr' || gen === 'mvfg' || gen === 'ditto') return { disabled: true, offHint: 'Only used with DLSS Frame Generation.' }
   }
   return { disabled: false }
 }
@@ -652,10 +651,26 @@ function saveTitleSetting(key: string, nextValue: string, label?: string, deboun
   else values[key] = nextValue
   pendingSettingWrites[key] = nextValue
 
+  // Frame generation takes its inputs at the dispatch of the layer's upscaler
+  // (DLSS, FSR, DittoSR, XeSS): with the upscaler off the title keeps its own
+  // and nothing gives them, so the game shows "DLSS-G through Streamline: off
+  // (on at the next frame with the upscaler's inputs)" all session.
+  const fgOn = (v: unknown): boolean => !!v && v !== 'off' && v !== 'default' && v !== '0'
+  if (key === 'frame_generation' && fgOn(nextValue) && settingValue('upscaler') === 'off') {
+    delete values.upscaler
+    pendingSettingWrites.upscaler = 'default'
+    setNotice(t('Upscaler set to Auto: frame generation needs DLSS, FSR, DittoSR or XeSS upscaling.'))
+  }
+  if (key === 'upscaler' && nextValue === 'off' && fgOn(settingValue('frame_generation'))) {
+    values.frame_generation = 'off'
+    pendingSettingWrites.frame_generation = 'off'
+    setNotice(t('Frame generation turned off: it does not run with the game\'s own upscaling.'))
+  }
+
   // Clamp 3x/4x down to 2x when switching to a generator that caps this GPU at 2x.
-  if (key === 'frame_generator' && (nextValue === 'fsr' || (nextValue === 'xess' && !isIntelGpu()))) {
+  if (key === 'frame_generator' && (nextValue === 'fsr' || nextValue === 'ditto')) {
     const fg = settingValue('frame_generation')
-    if (fg === '3x' || fg === '4x') {
+    if (fg === '3x' || fg === '4x' || fg === '5x' || fg === '6x') {
       values.frame_generation = '2x'
       pendingSettingWrites.frame_generation = '2x'
     }

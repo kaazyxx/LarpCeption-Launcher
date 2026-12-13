@@ -107,7 +107,7 @@ export interface UpdateInfo {
   assetUrl: string | null
   assetSize: number | null
   assetSha256: string | null
-  build: 'intel' | 'amdZen3' | 'amdZen4'
+  build: 'intel' | 'amdZen3' | 'amdZen4' | 'avx2'
   buildLabel: string
   cpu: string
   installedVersion: string | null

@@ -39,6 +39,7 @@ pub const REPO: &str = "codyrainy-bit/LarpCeption";
 pub const ASSET_INTEL: &str = "LarpCeption-intel.zip";
 pub const ASSET_AMD_ZEN3: &str = "LarpCeption-amd-zen3.zip";
 pub const ASSET_AMD_ZEN4: &str = "LarpCeption-amd-zen4.zip";
+pub const ASSET_AVX2: &str = "LarpCeption-avx2.zip";
 /// The launcher's own version (the release's version is LarpCeption's).
 pub const CURRENT_VERSION: &str = env!("CARGO_PKG_VERSION");
 
@@ -59,6 +60,9 @@ pub enum Build {
     AmdZen3,
     /// AMD Zen 4 / Zen 5 (Ryzen 7000 / 9000, AVX-512).
     AmdZen4,
+    /// Any AVX2 CPU (Intel Haswell+, AMD Zen 1+): the most compatible one,
+    /// for AMD Zen 1 / Zen 2 (no VAES) and any other vendor.
+    Avx2,
 }
 
 impl Build {
@@ -67,6 +71,7 @@ impl Build {
             Build::Intel => ASSET_INTEL,
             Build::AmdZen3 => ASSET_AMD_ZEN3,
             Build::AmdZen4 => ASSET_AMD_ZEN4,
+            Build::Avx2 => ASSET_AVX2,
         }
     }
 
@@ -75,20 +80,29 @@ impl Build {
             Build::Intel => "Intel 11th Gen+ (Rocket Lake and newer)",
             Build::AmdZen3 => "AMD Zen 3 (Ryzen 5000)",
             Build::AmdZen4 => "AMD Zen 4 / Zen 5 (Ryzen 7000 / 9000)",
+            Build::Avx2 => "Any AVX2 CPU (most compatible)",
         }
     }
 
-    /// The build for a CPU description: all AMD parts take one of the two
-    /// Zen zips (AVX-512 means Zen 4 or newer), everything else the Intel one.
-    pub fn for_cpu(brand: &str, avx512: bool) -> Build {
-        if brand.to_ascii_lowercase().contains("amd") {
+    /// The build for a CPU: AMD with AVX-512 is Zen 4 / Zen 5; AMD with VAES
+    /// is Zen 3 (the Zen 3 build is compiled for it, and Ryzen 1000-3000 and
+    /// the Zen 2 APUs lack it); any other AMD part, and any vendor that is
+    /// neither, the plain AVX2 build. Intel takes the Intel build, which v2
+    /// made plain x86-64-v3 (safe on every AVX2 Intel).
+    pub fn for_cpu(brand: &str, avx512: bool, vaes: bool) -> Build {
+        let lower = brand.to_ascii_lowercase();
+        if lower.contains("amd") {
             if avx512 {
                 Build::AmdZen4
-            } else {
+            } else if vaes {
                 Build::AmdZen3
+            } else {
+                Build::Avx2
             }
-        } else {
+        } else if lower.contains("intel") {
             Build::Intel
+        } else {
+            Build::Avx2
         }
     }
 }
@@ -724,11 +738,16 @@ mod tests {
 
     #[test]
     fn build_follows_the_cpu_vendor_and_avx512() {
-        assert_eq!(Build::for_cpu("AMD Ryzen 9 7950X", true), Build::AmdZen4);
-        assert_eq!(Build::for_cpu("AMD Ryzen 5 5600", false), Build::AmdZen3);
-        assert_eq!(Build::for_cpu("AMD Ryzen 7 5800X3D", false), Build::AmdZen3);
-        assert_eq!(Build::for_cpu("Intel(R) Core(TM) i7-12700KF", true), Build::Intel);
-        assert_eq!(Build::for_cpu("Intel(R) Core(TM) i7-12700KF", false), Build::Intel);
+        assert_eq!(Build::for_cpu("AMD Ryzen 9 7950X", true, true), Build::AmdZen4);
+        assert_eq!(Build::for_cpu("AMD Ryzen 5 5600", false, true), Build::AmdZen3);
+        assert_eq!(Build::for_cpu("AMD Ryzen 7 5800X3D", false, true), Build::AmdZen3);
+        assert_eq!(Build::for_cpu("AMD Ryzen 5 3600", false, false), Build::Avx2, "Zen 2 has no VAES");
+        assert_eq!(Build::for_cpu("AMD Ryzen 7 1700", false, false), Build::Avx2);
+        assert_eq!(Build::for_cpu("Intel(R) Core(TM) i7-12700KF", true, true), Build::Intel);
+        assert_eq!(Build::for_cpu("Intel(R) Core(TM) i7-12700KF", false, true), Build::Intel);
+        assert_eq!(Build::for_cpu("Intel(R) Core(TM) i7-9700K", false, false), Build::Intel);
+        assert_eq!(Build::for_cpu("Hygon C86 3250", false, false), Build::Avx2);
+        assert_eq!(Build::Avx2.asset(), "LarpCeption-avx2.zip");
         assert_eq!(Build::Intel.asset(), "LarpCeption-intel.zip");
         assert_eq!(Build::AmdZen3.asset(), "LarpCeption-amd-zen3.zip");
         assert_eq!(Build::AmdZen4.asset(), "LarpCeption-amd-zen4.zip");

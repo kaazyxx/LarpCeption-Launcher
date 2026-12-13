@@ -298,6 +298,9 @@ pub struct Cpu {
     pub avx512: bool,
     /// AVX2, which every LarpCeption build needs.
     pub avx2: bool,
+    /// VAES (256-bit AES), which AMD has from Zen 3 on: the Zen 3 build is
+    /// compiled for it, so Zen 1 / Zen 2 must take the plain AVX2 build.
+    pub vaes: bool,
 }
 
 #[cfg(target_arch = "x86_64")]
@@ -329,13 +332,14 @@ pub fn cpu() -> Cpu {
     let leaf7 = if max >= 7 { __cpuid_count(7, 0) } else { __cpuid(0) };
     let avx512 = wide_registers && leaf7.ebx & (1 << 16) != 0;
     let avx2 = wide_registers && leaf7.ebx & (1 << 5) != 0;
+    let vaes = avx2 && leaf7.ecx & (1 << 9) != 0;
 
-    Cpu { brand, avx512, avx2 }
+    Cpu { brand, avx512, avx2, vaes }
 }
 
 #[cfg(not(target_arch = "x86_64"))]
 pub fn cpu() -> Cpu {
-    Cpu { brand: String::new(), avx512: false, avx2: false }
+    Cpu { brand: String::new(), avx512: false, avx2: false, vaes: false }
 }
 
 #[cfg(test)]

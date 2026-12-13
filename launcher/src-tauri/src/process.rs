@@ -316,6 +316,49 @@ const MANAGED_LARP_ENV_KEYS: &[&str] = &[
     "LARP_DSTORAGE_CACHE_GB",
 ];
 
+/// What LarpCeption v2's own `Play-SeriesX-DLSS.bat` / `Play-SeriesS-DLSS.bat`
+/// set for stability, which the launcher used to leave out: the crash fixes
+/// ("kept, reported to stop the crashes": no dynamic LPT pop, no alias-pool
+/// sharing), the commit / VRAM pressure set (RAM trim, residency priority, no
+/// heap read-ahead, no resident drawn-pipeline set) and the VRAM pressure
+/// governor, which sheds cold textures when the card's memory runs tight and
+/// is off unless asked for.
+const OFFICIAL_STABILITY_ENV: &[(&str, &str)] = &[
+    ("LARP_LPT_DYNAMIC_POP", "0"),
+    ("LARP_ALIAS_SHARE", "0"),
+    ("LARP_RAM_TRIM", "1"),
+    ("LARP_RESIDENCY_PRIORITY", "1"),
+    ("LARP_HEAP_AHEAD", "0"),
+    ("LARP_KEEP_DRAWN_PIPELINES", "0"),
+    ("LARP_VRAM_GOVERNOR", "1"),
+];
+
+/// The card budget (MB) both official launch scripts pass when the user sets none.
+const OFFICIAL_CARD_BUDGET_MB: u64 = 8900;
+
+/// Below the title's own stream pool (3977 MB on Series S) its stream-pool
+/// deadlock check fires: the `+0x2279daa` crash the v2 release removed
+/// `--stream-budget 3600` for. A smaller saved value is not passed on.
+const MIN_STREAM_BUDGET_MB: u64 = 3977;
+
+/// Why frame generation, asked for in `settings`, can never start, or `None`.
+///
+/// The engine takes the generator's inputs (depth, motion vectors) at the
+/// dispatch of its own upscaler (DLSS, FSR, DittoSR or XeSS). With the
+/// upscaler `off` the title keeps its own and nothing gives them, so the game
+/// shows "DLSS-G through Streamline: off (on at the next frame with the
+/// upscaler's inputs)" for the whole session.
+pub fn frame_generation_blocked(settings: &crate::settings::Values) -> Option<&'static str> {
+    let get = |key: &str| settings.get(key).map(|v| v.trim().to_ascii_lowercase()).unwrap_or_default();
+    let fg = get("frame_generation");
+    if fg.is_empty() || fg == "off" || fg == "default" || fg == "0" {
+        return None;
+    }
+    matches!(get("upscaler").as_str(), "off" | "0").then_some(
+        "Frame generation is on but the upscaler is off: it never starts with the game's own upscaling. Set Upscaler to DLSS (or Auto) in Graphics.",
+    )
+}
+
 /// Launch variables that only some LarpCeption builds read. The launcher checks
 /// the installed `larp.exe` for each name (see [`engine_env_support`]) so the
 /// settings page can grey out an option the engine would silently ignore.
@@ -677,6 +720,13 @@ fn prepare_command(config: &Config, root: &Path, kind: Kind) -> Result<Command> 
     if let Some(cap) = launch.dstorage_cache_gb {
         child.env("LARP_DSTORAGE_CACHE_GB", cap.to_string());
     }
+    // The stability settings LarpCeption's own Play-Series*.bat launch with,
+    // unless the user's environment already sets them (theirs pass through).
+    for (key, value) in OFFICIAL_STABILITY_ENV {
+        if std::env::var_os(key).is_none() {
+            child.env(key, value);
+        }
+    }
 
     let game_exe =
         config::game_executable(&paths.game_dir).unwrap_or_else(|| paths.game_dir.join(GAME_EXE));
@@ -686,8 +736,8 @@ fn prepare_command(config: &Config, root: &Path, kind: Kind) -> Result<Command> 
         .arg("--execute")
         .args(["--console", &launch.console]);
     for (flag, value) in [
-        ("--stream-budget", launch.stream_budget),
-        ("--card-budget", launch.card_budget),
+        ("--stream-budget", launch.stream_budget.filter(|&mb| mb >= MIN_STREAM_BUDGET_MB)),
+        ("--card-budget", launch.card_budget.or(Some(OFFICIAL_CARD_BUDGET_MB))),
     ] {
         if let Some(value) = value {
             child.arg(flag).arg(value.to_string());
@@ -848,6 +898,12 @@ impl Runner {
                 kind.label(),
                 config.paths.larp_exe.display()
             ));
+            if kind == Kind::Play {
+                let saved = crate::settings::load(&config.paths.data_dir).unwrap_or_default();
+                if let Some(why) = frame_generation_blocked(&saved) {
+                    output.note(why);
+                }
+            }
             let result = runner.run(first, &config, &root, &mut output);
             if kind == Kind::Play && config.launch.auto_minimize {
                 if let Some(window) = output.app.get_webview_window("main") {
@@ -1255,6 +1311,18 @@ mod tests {
     use super::*;
 
     #[test]
+    fn frame_generation_without_a_usable_upscaler_is_reported() {
+        let values = |pairs: &[(&str, &str)]| -> crate::settings::Values {
+            pairs.iter().map(|(k, v)| ((*k).to_owned(), (*v).to_owned())).collect()
+        };
+        assert!(frame_generation_blocked(&values(&[("frame_generation", "2x"), ("upscaler", "off")])).is_some());
+        assert!(frame_generation_blocked(&values(&[("frame_generation", "4x"), ("upscaler", "xess"), ("frame_generator", "dlss")])).is_none(), "XeSS gives the inputs too");
+        assert!(frame_generation_blocked(&values(&[("frame_generation", "4x"), ("upscaler", "dlss")])).is_none());
+        assert!(frame_generation_blocked(&values(&[("frame_generation", "4x")])).is_none(), "upscaler left at Auto");
+        assert!(frame_generation_blocked(&values(&[("frame_generation", "off"), ("upscaler", "off")])).is_none());
+    }
+
+    #[test]
     fn engine_env_names_are_found_whole_not_as_prefixes() {
         // The engine's string table packs names end to end.
         let table = b"..LARP_VSYNCLARP_DS_TRIGGERSLARP_DS_LIGHTBAR..LARP_RT_FAST_TRACE\0";
@@ -1498,9 +1566,35 @@ mod tests {
         for key in ["LARP_RESOLUTION", "LARP_NO_TEARING", "LARP_MIP_BIAS", "LARP_KEPT_MIPS_MB", "LARP_DSTORAGE_CACHE_GB"] {
             assert!(set.iter().any(|k| k == key), "{key} not set by the test launch");
         }
-        for key in &set {
-            assert!(is_managed_larp_env(key), "{key} is set by prepare_command but not managed");
+        // The official stability defaults are set, and stay unmanaged on
+        // purpose: a value in the user's environment wins over them.
+        for (key, value) in OFFICIAL_STABILITY_ENV {
+            if std::env::var_os(key).is_none() {
+                assert!(child.get_envs().any(|(k, v)| k == *key && v == Some(std::ffi::OsStr::new(value))), "{key}");
+            }
+            assert!(!is_managed_larp_env(key), "{key} must pass a user override through");
         }
+        for key in &set {
+            let official = OFFICIAL_STABILITY_ENV.iter().any(|(k, _)| k == key);
+            assert!(official || is_managed_larp_env(key), "{key} is set by prepare_command but not managed");
+        }
+        // The official card budget when none is set; no stream budget below the title's pool.
+        let args: Vec<String> = child.get_args().map(|a| a.to_string_lossy().into_owned()).collect();
+        let at = args.iter().position(|a| a == "--card-budget").expect("card budget passed");
+        assert_eq!(args[at + 1], "8900");
+        assert!(!args.iter().any(|a| a == "--stream-budget"));
+        config.launch.stream_budget = Some(3600);
+        let child = prepare_command(&config, &root, Kind::Play).unwrap();
+        assert!(!child.get_args().any(|a| a == "--stream-budget"), "3600 is the +0x2279daa crash");
+        config.launch.stream_budget = Some(4500);
+        config.launch.card_budget = Some(7000);
+        let args: Vec<String> = prepare_command(&config, &root, Kind::Play)
+            .unwrap()
+            .get_args()
+            .map(|a| a.to_string_lossy().into_owned())
+            .collect();
+        assert!(args.windows(2).any(|w| w[0] == "--stream-budget" && w[1] == "4500"));
+        assert!(args.windows(2).any(|w| w[0] == "--card-budget" && w[1] == "7000"));
     }
 
     #[test]

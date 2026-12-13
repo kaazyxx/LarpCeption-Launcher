@@ -741,6 +741,9 @@ export const fr: Record<string, string> = {
     'Expérimental. Désactivé saute la distorsion de chaleur dans le composite et le scattering initiaux, ciel et atmosphère intacts.',
   'FPS cap': 'Limite de FPS',
   'FSR Frame Generation supports 2× only.': 'La génération d’images FSR ne prend en charge que 2×.',
+  'DittoSR Frame Generation supports 2× only.': 'La génération d’images DittoSR ne prend en charge que 2×.',
+  'DLSS: NVIDIA (2×–6×, beyond 2× needs RTX 50 or the MFG Unlocker). Skodar: DLSS through Streamline\'s own swap chain (LarpCeption v2), worth a try when DLSS stays off. FSR and DittoSR: any GPU, 2×. MVFG: the layer\'s own, any GPU, up to 6×.':
+    'DLSS : NVIDIA (2× à 6× ; au-delà de 2× il faut une RTX 50 ou le MFG Unlocker). Skodar : DLSS via la chaîne d’affichage propre à Streamline (LarpCeption v2), à essayer si la DLSS reste sur off. FSR et DittoSR : toute carte, 2×. MVFG : le générateur du moteur, toute carte, jusqu’à 6×.',
   'FSR Quality + FSR FG 2×': 'FSR Qualité + FG FSR 2×',
   'FSR runs on every card and buys back the frames of a lower internal resolution.':
     'FSR tourne sur toutes les cartes et récupère les images d’une résolution interne plus basse.',
@@ -1157,6 +1160,14 @@ export const fr: Record<string, string> = {
   'Hardware-accelerated GPU scheduling': 'Planification GPU accélérée par le matériel',
   'Frame generation (MFG Unlocker)': 'Génération d’images (MFG Unlocker)',
   'Key conflicts': 'Conflits de touches',
+  'Caps the VRAM allocation budget used by the compatibility layer. Empty: 8900 MB, as LarpCeption\'s own launch scripts use.':
+    'Plafonne le budget d’allocation VRAM de la couche de compatibilité. Vide : 8900 Mo, comme les scripts de lancement officiels de LarpCeption.',
+  'Caps texture and geometry streaming memory requested by the title. Values under 3977 MB are not used: they trip the title\'s stream-pool check and crash it.':
+    'Plafonne la mémoire de streaming des textures et de la géométrie. Les valeurs sous 3977 Mo sont ignorées : elles déclenchent la vérification du pool de streaming du jeu et le font planter.',
+  'Upscaler set to Auto: frame generation needs DLSS, FSR, DittoSR or XeSS upscaling.':
+    'Mise à l’échelle passée sur Auto : la génération d’images a besoin de DLSS, FSR, DittoSR ou XeSS.',
+  'Frame generation turned off: it does not run with the game\'s own upscaling.':
+    'Génération d’images coupée : elle ne marche pas avec la mise à l’échelle d’origine du jeu.',
   'Needs Controller Reader set to PlayStation (HID): SDL3 cannot send DualSense effects.':
     'Il faut le lecteur de manette sur PlayStation (HID) : SDL3 ne sait pas envoyer les effets DualSense.',
   'Only when DualSense Adaptive Triggers is on.': 'Seulement quand les gâchettes adaptatives DualSense sont activées.',
@@ -1307,6 +1318,7 @@ export const fr: Record<string, string> = {
   'Install LarpCeption v{0}': 'Installer LarpCeption v{0}',
   'Intel 11th Gen+ (Rocket Lake and newer)':
     'Intel 11e gén. et plus récent (Rocket Lake et suivants)',
+  'Any AVX2 CPU (most compatible)': 'Tout processeur AVX2 (le plus compatible)',
   'Interact / Enter–Exit Vehicle (Y)': 'Interagir / Entrer–Sortir du véhicule (Y)',
   'Jump / Climb / Boat Jump (A)': 'Saut / Escalade / Saut de bateau (A)',
   'LarpCeption Launcher v{0} is available (you have v{1})':

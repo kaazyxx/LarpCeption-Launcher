@@ -290,7 +290,7 @@ export const launchFields: LaunchFieldMeta[] = [
   {
     key: 'streamBudget',
     label: 'Stream Budget',
-    description: 'Caps texture and geometry streaming memory requested by the title.',
+    description: 'Caps texture and geometry streaming memory requested by the title. Values under 3977 MB are not used: they trip the title\'s stream-pool check and crash it.',
     control: 'integer',
     min: 1,
     placeholder: 'Default',
@@ -299,7 +299,7 @@ export const launchFields: LaunchFieldMeta[] = [
   {
     key: 'cardBudget',
     label: 'Card VRAM Budget',
-    description: 'Caps the VRAM allocation budget used by the compatibility layer.',
+    description: 'Caps the VRAM allocation budget used by the compatibility layer. Empty: 8900 MB, as LarpCeption\'s own launch scripts use.',
     control: 'integer',
     min: 1,
     placeholder: 'Default',
@@ -659,7 +659,7 @@ export const friendlyDescriptions: Record<string, string> = {
   upscaler_sharpening: 'Post-upscale sharpening strength (HDR-safe AMD RCAS/CAS for DLSS, built-in RCAS for FSR).',
   upscaler_sharpener: 'DLSS sharpening filter: RCAS prevents halos and damps RT grain (default); CAS adds extra micro-contrast pop.',
   frame_generation: 'Inserts generated frames between rendered frames for smoother motion (FSR is 2×; XeSS is 2× on NVIDIA/AMD and up to 4× on Intel Arc).',
-  frame_generator: 'DLSS uses NVIDIA Streamline (2×–4×); FSR works on any GPU (2×); XeSS runs at 2× on NVIDIA/AMD and 2×–4× on Intel Arc.',
+  frame_generator: 'DLSS: NVIDIA (2×–6×, beyond 2× needs RTX 50 or the MFG Unlocker). Skodar: DLSS through Streamline\'s own swap chain (LarpCeption v2), worth a try when DLSS stays off. FSR and DittoSR: any GPU, 2×. MVFG: the layer\'s own, any GPU, up to 6×.',
   reflex: 'Reduces input latency, especially helpful with DLSS Frame Generation.',
   texture_detail: 'Lowering texture detail saves VRAM on 8 GB GPUs.',
   motion_blur: 'Camera and object motion blur.',
@@ -718,12 +718,18 @@ export const segmentedTitleControls: Record<string, SegmentedOption[]> = {
     { value: '2x', label: '2×' },
     { value: '3x', label: '3×' },
     { value: '4x', label: '4×' },
+    { value: '5x', label: '5×' },
+    { value: '6x', label: '6×' },
   ],
+  // The engine's own list (`frame_generator` in settings.ini): a value outside
+  // it made every save fail with "Invalid value for Frame generator".
   frame_generator: [
     { value: 'default', label: 'Auto' },
     { value: 'dlss', label: 'DLSS' },
+    { value: 'skodar', label: 'Skodar' },
     { value: 'fsr', label: 'FSR' },
-    { value: 'xess', label: 'XeSS' },
+    { value: 'mvfg', label: 'MVFG' },
+    { value: 'ditto', label: 'DittoSR' },
   ],
   reflex: [
     { value: 'default', label: 'Auto' },
