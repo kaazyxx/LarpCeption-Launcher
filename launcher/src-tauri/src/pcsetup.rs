@@ -733,6 +733,36 @@ fn check_memory(facts: &Facts, cache_dir: &Path) -> Check {
     Check::new("memory", title, status, notes.join(" "))
 }
 
+/// The graphics driver as the PC check shows it: NVIDIA's own version
+/// (621.47), else the adapter's name alone. `None` without an adapter.
+pub fn gpu_driver() -> Option<String> {
+    let facts = facts();
+    if facts.gpu.is_empty() {
+        return None;
+    }
+    Some(match facts.nvidia_driver {
+        Some((major, minor)) => format!("{major}.{minor:02}"),
+        None => facts.gpu,
+    })
+}
+
+/// The driver now against the one recorded in `<base>\last-driver.txt` at the
+/// previous start: `Some((before, now))` when it changed. The file is updated
+/// either way; the first start only records it.
+pub fn driver_change(base: &Path) -> Option<(String, String)> {
+    let now = gpu_driver()?;
+    record_driver(base, &now)
+}
+
+fn record_driver(base: &Path, now: &str) -> Option<(String, String)> {
+    let file = base.join("last-driver.txt");
+    let before = std::fs::read_to_string(&file).ok().map(|t| t.trim().to_owned());
+    if before.as_deref() != Some(now) {
+        let _ = std::fs::write(&file, now);
+    }
+    before.filter(|b| !b.is_empty() && b != now).map(|b| (b, now.to_owned()))
+}
+
 /// Every check, for the launcher's config and the settings it read.
 pub fn run_checks(config: &Config, root: &Path, console: &str, texture: &str) -> Vec<Check> {
     let facts = facts();
@@ -1148,6 +1178,15 @@ pub fn import_saves(source: &Path, data_dir: &Path) -> Result<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_driver_change_is_reported_once() {
+        let dir = tempfile::tempdir().unwrap();
+        assert_eq!(record_driver(dir.path(), "621.47"), None, "first start only records");
+        assert_eq!(record_driver(dir.path(), "621.47"), None);
+        assert_eq!(record_driver(dir.path(), "625.10"), Some(("621.47".into(), "625.10".into())));
+        assert_eq!(record_driver(dir.path(), "625.10"), None, "said once");
+    }
 
     #[test]
     fn rtx_generations_come_from_the_model_number() {

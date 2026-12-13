@@ -414,6 +414,33 @@ pub struct LastRun {
     pub budget_mb: u64,
     /// The run ended on an unhandled exception.
     pub crashed: bool,
+    /// The median frame rate of the title itself (before frame generation),
+    /// once loading is over; `None` for a run too short to say.
+    pub base_fps: Option<f64>,
+}
+
+/// The engine's once-a-second frame rate lines ("27.0 fps, 37.1 ms/frame").
+/// They count the title's own presents, so frame generation is not in them.
+fn fps_of(line: &str) -> Option<f64> {
+    let at = line.find(" fps, ")?;
+    if !line[at..].contains(" ms/frame") {
+        return None;
+    }
+    let head = &line[..at];
+    let start = head.rfind(|c: char| !(c.is_ascii_digit() || c == '.'))? + 1;
+    head[start..].parse().ok()
+}
+
+/// The median of the run's frame rate lines, leaving out the first quarter
+/// (start screen, loading, shader work) and anything under 5 fps (a loading
+/// screen or a pause). At least 30 lines are needed: about two minutes of play.
+fn base_fps_of(samples: &[f64]) -> Option<f64> {
+    let mut kept: Vec<f64> = samples[samples.len() / 4..].iter().copied().filter(|v| *v >= 5.0).collect();
+    if kept.len() < 30 {
+        return None;
+    }
+    kept.sort_by(|a, b| a.total_cmp(b));
+    Some((kept[kept.len() / 2] * 10.0).round() / 10.0)
 }
 
 /// The last Play run in `log` (the text of `launcher.log`): its peak of
@@ -425,7 +452,12 @@ pub fn last_run_in(log: &str) -> Option<LastRun> {
     const USED: &str = "the card's own in use ";
     const BUDGET: &str = " MB of a budget of ";
     let mut peak: Option<(u64, u64)> = None;
+    let mut fps = Vec::new();
     for line in run.lines() {
+        if let Some(v) = fps_of(line) {
+            fps.push(v);
+            continue;
+        }
         let Some(at) = line.find(USED) else { continue };
         let rest = &line[at + USED.len()..];
         let Some(mid) = rest.find(BUDGET) else { continue };
@@ -441,7 +473,7 @@ pub fn last_run_in(log: &str) -> Option<LastRun> {
         }
     }
     let (used_mb, budget_mb) = peak?;
-    Some(LastRun { used_mb, budget_mb, crashed: run.contains("unhandled exception") })
+    Some(LastRun { used_mb, budget_mb, crashed: run.contains("unhandled exception"), base_fps: base_fps_of(&fps) })
 }
 
 /// [`last_run_in`] on `<base>\logs\launcher.log`, reading only its last 16 MB.
@@ -1444,12 +1476,25 @@ mod tests {
         log += &line(10196, 10547);
         assert_eq!(
             last_run_in(&log),
-            Some(LastRun { used_mb: 10378, budget_mb: 10535, crashed: false }),
+            Some(LastRun { used_mb: 10378, budget_mb: 10535, crashed: false, base_fps: None }),
             "only the last run counts"
         );
         log += "larp: unhandled exception 0xc0000005 at larp-image.dll+0x3de5770\n";
         assert!(last_run_in(&log).unwrap().crashed);
         assert_eq!(last_run_in("[launcher] Play • x\nno memory lines\n"), None);
+
+        // Frame rate: the title's own, median after the first quarter, loading screens out.
+        let fps = |v: f64| format!("[stderr] 2026-12-13T13:21:51Z  INFO larp_gpu::host: {v:.1} fps, {:.1} ms/frame (3.0 ms preparing: copies 0.1 ms 0.2 MB; 0.0 ms on the GPU), 2818 draws/frame\n", 1000.0 / v);
+        let mut run = String::from("[launcher] Play • C:\\larp.exe\n");
+        run += &line(9000, 10500);
+        for _ in 0..20 { run += &fps(60.0); } // menus, dropped with the first quarter
+        for i in 0..60 { run += &fps(if i % 10 == 0 { 2.0 } else { 27.0 + (i % 3) as f64 }); }
+        let measured = last_run_in(&run).unwrap();
+        assert_eq!(measured.base_fps, Some(28.0));
+        assert_eq!(fps_of("larp_gpu::host: 27.0 fps, 37.1 ms/frame (x)"), Some(27.0));
+        assert_eq!(fps_of("Reflex: 141 sleeps, 15.6 ms on average"), None);
+        let short: String = format!("[launcher] Play • x\n{}{}", line(1, 2), fps(40.0).repeat(10));
+        assert_eq!(last_run_in(&short).unwrap().base_fps, None, "under two minutes says nothing");
         assert_eq!(last_run_in(""), None);
     }
 

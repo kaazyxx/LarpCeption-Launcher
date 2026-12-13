@@ -1582,6 +1582,37 @@ function playAlerts(): PlayAlert[] {
       alerts.push({ level: 'warn', text: t('Your last game ended on a crash.'), button: t('Open Logs Folder'), action: 'open-logs' })
     }
   }
+  // The frame rate of the game itself in the last run (before frame generation).
+  const base = lastRun?.baseFps
+  if (base != null) {
+    const fps = base.toFixed(1).replace('.', ',')
+    const fgOn = fgOnValue(settingValue('frame_generation'))
+    const current = currentPlayProfile()
+    if (fgOn && base < 30) {
+      alerts.push({
+        level: 'warn',
+        text: t('Your last game ran at {0} fps before frame generation: too low, generated frames add lag without making it smooth. Aim for 40 or more.', fps),
+        button: current === 'perf' ? t('Turn frame generation off') : t('Switch to Performance'),
+        action: current === 'perf' ? 'play-fg-off' : 'play-profile',
+        profile: current === 'perf' ? undefined : 'perf',
+      })
+    } else if (!fgOn && base >= 40 && base < 45 && !isSeriesS() && isNvidiaGpu()) {
+      alerts.push({
+        level: 'warn',
+        text: t('Your last game ran at {0} fps: just under the game’s 60. Frame generation ×2 closes the gap.', fps),
+        button: t('Turn on ×2'),
+        action: 'play-fg-2x',
+      })
+    }
+    if (settingValue('upscaler') === 'off' && outputPixels() >= 2560 * 1440 && base < 45) {
+      alerts.push({
+        level: 'warn',
+        text: t('No upscaler at this size, and your last game ran at {0} fps. Upscaling renders fewer pixels for almost the same picture.', fps),
+        button: t('Fix'),
+        action: 'play-fix-upscaler',
+      })
+    }
+  }
   if (bindingsState && keyConflicts(bindingsState.keys).length) {
     alerts.push({ level: 'warn', text: t('Some keys do two things at once in game.'), button: t('Open controls'), jump: 'keybinds' })
   }
@@ -1670,6 +1701,7 @@ function renderPlayOverviewInner(): string {
         <span class="ov-label">${esc(t('Picture'))}</span>
         <span class="ov-big">${esc(res)}</span>
         <span class="ov-sub">${esc(upLabel)} · ${esc(fgLabel)}</span>
+        ${lastRun?.baseFps != null ? `<span class="ov-sub">${esc(t('Last game: {0} fps before frame generation', lastRun.baseFps.toFixed(1).replace('.', ',')))}</span>` : ''}
       </button>
       <button type="button" class="ov-card ov-link" data-jump-settings="keybinds">
         <span class="ov-label">${esc(t('Controller'))}</span>
@@ -4743,6 +4775,19 @@ async function runAction(name: string, triggerBtn?: HTMLButtonElement): Promise<
     case 'play-profile':
       applyPlayProfile(triggerBtn?.dataset.profile ?? '')
       break
+    case 'notice-prepare-shaders':
+      setNotice()
+      await launchProcess('shaders')
+      break
+    case 'play-fg-off':
+    case 'play-fg-2x': {
+      const to = name === 'play-fg-off' ? 'off' : '2x'
+      values.frame_generation = to
+      pendingSettingWrites.frame_generation = to
+      void flushSettingWrites(`${t('Frame generation')}: ${to === 'off' ? t('Off') : '2×'}`)
+      updatePlayOverview()
+      break
+    }
     case 'play-fix-upscaler':
       delete values.upscaler
       pendingSettingWrites.upscaler = 'default'
@@ -5994,6 +6039,16 @@ async function main(): Promise<void> {
   void refreshEngineEnv()
   void refreshLastRun()
   if (!bindingsState) void refreshBindings()
+  void invoke<[string, string] | null>('driver_change')
+    .then(change => {
+      if (!change) return
+      setNotice(
+        t('Graphics driver updated ({0} → {1}): the shaders prepared for the old driver no longer apply. Prepare them again before playing to avoid stutter.', change[0], change[1]),
+        false,
+        [{ label: t('Prepare Shaders'), action: 'notice-prepare-shaders', primary: true }],
+      )
+    })
+    .catch(() => undefined)
   void invoke<Hardware>('hardware_info')
     .then(result => {
       hardware = result

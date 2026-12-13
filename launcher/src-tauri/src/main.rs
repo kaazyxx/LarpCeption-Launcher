@@ -453,6 +453,13 @@ fn open_link(name: String) -> Reply<()> {
     })())
 }
 
+/// The graphics driver changed since the launcher's previous start: (before, now).
+#[tauri::command]
+async fn driver_change(state: State<'_, Launcher>) -> Result<Option<(String, String)>, String> {
+    let base = state.base.clone();
+    Ok(tauri::async_runtime::spawn_blocking(move || pcsetup::driver_change(&base)).await.ok().flatten())
+}
+
 /// The memory peak and outcome of the last game run, from `launcher.log`.
 #[tauri::command]
 async fn last_run(state: State<'_, Launcher>) -> Result<Option<process::LastRun>, String> {
@@ -525,6 +532,7 @@ fn main() {
             hardware_info,
             engine_env_support,
             last_run,
+            driver_change,
             pc_recommendation,
             check_path,
             save_config,

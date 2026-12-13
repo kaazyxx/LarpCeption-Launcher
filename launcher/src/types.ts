@@ -301,4 +301,6 @@ export interface LastRun {
   usedMb: number
   budgetMb: number
   crashed: boolean
+  /** The title's own median frame rate, before frame generation; null for a short run. */
+  baseFps: number | null
 }
