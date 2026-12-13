@@ -136,66 +136,12 @@ pub fn modern_layout() -> BTreeMap<String, Vec<String>> {
     )
 }
 
-/// The Classic PC layout: the engine's own `CLASSIC_PRESET`, table for table.
-///
-/// Traditional action-game keys laid over the title's Default pad scheme. The
-/// engine wrote it so that no key is bound twice where the two actions can
-/// happen at once: `interact` is dropped (`E` is already Enter Vehicle), the
-/// map folds into `view` (`V` and `M`), and the aircraft keys only apply in the
-/// pilot's seat. Copying it exactly is what keeps the launcher and the in-game
-/// F10 panel saying the same thing.
+/// `classic` is kept as a name the UI and old configs can still ask for, but it
+/// is the stock layout: the engine's `CLASSIC_PRESET` is not the layout this
+/// title answers (its comments call A "jump" and L3 "run", which is backwards —
+/// in game Shift/A runs and Space/X jumps). Writing it scrambled the keys.
 pub fn classic_layout() -> BTreeMap<String, Vec<String>> {
-    with(
-        modern_layout(),
-        &[
-            ("walk", &["G"][..]),
-            // Space -> A (jump / climb; handbrake in a vehicle): the ini's `sprint`.
-            ("sprint", &["SPACE"][..]),
-            // The ini's `jump` is X, which is melee in this game: Mouse3 / B.
-            ("jump", &["Mouse3", "B"][..]),
-            // Shift -> L3 (run). Not `sprint` (that is A).
-            ("crouch", &["SHIFT"][..]),
-            // Ctrl -> B (crouch / rest; headlights in a vehicle, superseded below).
-            ("reload", &["CTRL"][..]),
-            ("enter_vehicle", &["F", "E"][..]),
-            ("interact", &[][..]),
-            ("weapon_wheel", &["TAB"][..]),
-            ("cover", &["Q"][..]),
-            ("look_behind", &["C"][..]),
-            ("focus", &["CAPSLOCK"][..]),
-            ("confirm", &["ENTER"][..]),
-            ("cancel", &["BACKSPACE"][..]),
-            ("view", &["V", "M"][..]),
-            ("menu", &["ESC"][..]),
-            ("pause", &["P"][..]),
-            ("map", &[][..]),
-            ("dpad_up", &["UP", "T"][..]),
-            ("dpad_down", &["DOWN"][..]),
-            ("dpad_left", &["LEFT"][..]),
-            ("dpad_right", &["RIGHT"][..]),
-            ("aim_key", &["Z"][..]),
-            ("shoot_key", &["X"][..]),
-            ("handbrake", &["SPACE"][..]),
-            ("right_stick_mouse", &["ALT"][..]),
-            ("horn", &["G"][..]),
-            // Q in a vehicle -> D-pad Left (radio on foot; indicator / vehicle
-            // menu at the wheel). Needs Keyboard Driving, like `cover`.
-            ("radio_wheel", &["Q"][..]),
-            ("headlights", &["H"][..]),
-            ("left_stick_drag", &["Mouse4"][..]),
-            ("right_stick_drag", &["Mouse5"][..]),
-            ("flight_throttle_up", &["NUMADD"][..]),
-            ("flight_throttle_down", &["NUMSUBTRACT"][..]),
-            ("flight_yaw_left", &["Q", "NUM7"][..]),
-            ("flight_yaw_right", &["E", "NUM9"][..]),
-            ("flight_pitch_down", &["W", "NUM8"][..]),
-            ("flight_pitch_up", &["S", "NUM5"][..]),
-            ("flight_roll_left", &["A", "NUM4"][..]),
-            ("flight_roll_right", &["D", "NUM6"][..]),
-            ("flight_fire", &["SPACE", "NUM0"][..]),
-            ("flight_gear", &["G"][..]),
-        ],
-    )
+    modern_layout()
 }
 
 pub fn preset_layout(profile: &str) -> BTreeMap<String, Vec<String>> {
@@ -206,18 +152,28 @@ pub fn preset_layout(profile: &str) -> BTreeMap<String, Vec<String>> {
     }
 }
 
-/// The Classic PC layout on a French AZERTY keyboard: the same physical keys,
-/// so forward stays under the same finger and the cap simply reads Z instead of
-/// W. Windows reports the character a key types, so the engine needs Z here — a
-/// file saying `W` would listen to the key printed W, in the bottom-left corner.
+/// The stock layout on a French AZERTY keyboard.
+///
+/// Only the letters move: Windows reports the character a key prints, so the
+/// four movement keys become Z Q S D and nothing else changes. The two keys
+/// that would then land on a movement key are moved off it, to the mouse
+/// button the engine already treats as that pad button: aim stays on the right
+/// mouse button (`LT`), cover on `Mouse5` (`RB` — the engine also binds it
+/// there). That is the layout of the VODKA launcher's defaults, which is the
+/// one that answers Shift = run, Space = jump in game.
 pub fn azerty_layout() -> BTreeMap<String, Vec<String>> {
-    classic_layout()
+    let mut keys = modern_layout()
         .into_iter()
         .map(|(action, keys)| {
             let swapped = keys.into_iter().map(|key| azerty_key(&key)).collect();
             (action, swapped)
         })
-        .collect()
+        .collect::<BTreeMap<String, Vec<String>>>();
+    // `aim_key` defaults to Z (the engine's LT fallback), and Z is now forward.
+    keys.insert("aim_key".to_owned(), vec!["Mouse2".to_owned()]);
+    // `cover` defaults to Q, and Q is now strafe left. RB is also Mouse5.
+    keys.insert("cover".to_owned(), vec!["Mouse5".to_owned()]);
+    keys
 }
 
 /// The layout a first run starts on: the Classic PC keys, transposed when the
@@ -913,11 +869,16 @@ mod tests {
         assert_eq!(azerty["move_left"], vec!["Q".to_owned()]);
         assert_eq!(azerty["move_down"], vec!["S".to_owned()]);
         assert_eq!(azerty["move_right"], vec!["D".to_owned()]);
-        // Everything that is not one of those four letters is untouched.
-        assert_eq!(azerty["reload"], vec!["CTRL".to_owned()]);
-        assert_eq!(azerty["jump"], vec!["Mouse3".to_owned(), "B".to_owned()]);
-        // Aim sits where Z sits on QWERTY — the cap now reads W.
-        assert_eq!(azerty["aim_key"], vec!["W".to_owned()]);
+        // Everything that is not one of those four letters is untouched:
+        // Shift runs (pad A), Space jumps (pad X), Ctrl crouches (pad L3).
+        assert_eq!(azerty["sprint"], vec!["SHIFT".to_owned()]);
+        assert_eq!(azerty["jump"], vec!["SPACE".to_owned()]);
+        assert_eq!(azerty["crouch"], vec!["CTRL".to_owned()]);
+        assert_eq!(azerty["reload"], vec!["R".to_owned()]);
+        // Aim sat on Z and cover on Q, which are now forward and strafe left.
+        // Both move to the mouse buttons the engine already maps there.
+        assert_eq!(azerty["aim_key"], vec!["Mouse2".to_owned()]);
+        assert_eq!(azerty["cover"], vec!["Mouse5".to_owned()]);
 
         // Picking it from the editor is written as a Custom layout: the engine
         // does not know an `azerty` profile.
@@ -947,9 +908,11 @@ mod tests {
         assert_eq!(def.keys, preset_layout(&def.profile));
         assert_eq!(def.sensitivity, 1.0);
         assert!(!def.keyboard_driving);
-        // Space is the ini's `sprint` (pad A), Mouse3 / B its `jump` (pad X).
-        assert_eq!(def.keys["sprint"], vec!["SPACE".to_owned()]);
-        assert_eq!(def.keys["enter_vehicle"], vec!["F".to_owned(), "E".to_owned()]);
+        // Shift is the ini's `sprint` (pad A = run); Space is `jump` (pad X).
+        // This is what the VODKA launcher's defaults do in game.
+        assert_eq!(def.keys["sprint"], vec!["SHIFT".to_owned()]);
+        assert_eq!(def.keys["jump"], vec!["SPACE".to_owned()]);
+        assert_eq!(def.keys["enter_vehicle"], vec!["F".to_owned()]);
     }
 
     #[test]
@@ -969,15 +932,46 @@ mod tests {
     }
 
     #[test]
-    fn the_classic_layout_binds_no_key_twice_where_both_actions_can_fire() {
+    fn the_classic_layout_is_the_stock_one_and_binds_no_key_twice() {
+        // The engine's own `CLASSIC_PRESET` was written for an older build: its
+        // comments call A "jump" and L3 "run", and writing it put jump on Shift
+        // and run on Space. Classic is the stock layout this build answers.
+        assert_eq!(classic_layout(), modern_layout());
+        // No two actions that can fire in the same frame share a key. Handbrake
+        // is left out on purpose: it is Space in a vehicle, jump on foot.
         let classic = classic_layout();
-        // `interact` (D-pad Right) would shadow Enter Vehicle's E.
-        assert!(classic["interact"].is_empty());
-        // The map is the same pad button as View, so M rides on `view`.
-        assert!(classic["map"].is_empty());
-        assert_eq!(classic["view"], vec!["V".to_owned(), "M".to_owned()]);
-        // Aircraft keys only apply in the pilot's seat, so they may reuse WASD.
-        assert_eq!(classic["flight_pitch_down"], vec!["W".to_owned(), "NUM8".to_owned()]);
+        let mut seen: BTreeMap<String, &str> = BTreeMap::new();
+        for action in [
+            "sprint",
+            "jump",
+            "reload",
+            "crouch",
+            "enter_vehicle",
+            "interact",
+            "cover",
+            "weapon_wheel",
+            "look_behind",
+            "view",
+            "map",
+            "aim_key",
+            "shoot_key",
+            "confirm",
+            "cancel",
+            "focus",
+            "menu",
+            "pause",
+            "right_stick_mouse",
+            "move_up",
+            "move_down",
+            "move_left",
+            "move_right",
+        ] {
+            for key in &classic[action] {
+                if let Some(other) = seen.insert(key.clone(), action) {
+                    panic!("{key} is bound to both {other} and {action}");
+                }
+            }
+        }
     }
 
     #[test]
@@ -1010,8 +1004,9 @@ left_stick_drag = MOUSE4
         assert!(ini.contains("profile = classic"));
         assert!(!ini.contains("move_up ="), "a preset must not write explicit keys");
         let parsed = parse(&ini).unwrap();
-        assert_eq!(parsed.keys["left_stick_drag"], vec!["Mouse4".to_owned()]);
-        assert_eq!(parsed.keys["flight_fire"], vec!["SPACE".to_owned(), "NUM0".to_owned()]);
+        assert_eq!(parsed.keys["view"], vec!["V".to_owned()]);
+        assert_eq!(parsed.keys["crouch"], vec!["CTRL".to_owned()]);
+        assert!(parsed.keys["flight_fire"].is_empty());
     }
 
     #[test]

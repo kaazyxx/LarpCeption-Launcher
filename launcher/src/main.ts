@@ -2214,7 +2214,7 @@ function renderKeybindsTab(): string {
         <div class="setting-row">
           <div class="setting-info">
             <div class="setting-label-row"><span class="setting-label">Controls profile</span></div>
-            <p class="setting-desc">Classic PC is the recommended layout: it maps traditional PC keys onto the game's Default pad scheme so every key does what its name says — Space jumps, Shift runs, Ctrl crouches. Modern PC keeps the engine's stock defaults, where the ini names follow the Xbox buttons instead, so Shift lands on A (the jump button) and Space lands on X (melee). AZERTY (ZQSD) is the Classic PC layout written with French key caps, so forward stays under the same finger — the launcher picks it by itself on a French keyboard. Editing any key turns the profile into Custom.</p>
+            <p class="setting-desc">Every profile here is the layout this build actually answers: Shift runs (pad A), Space jumps (pad X), Ctrl crouches (pad L3), R reloads (pad B), F enters a vehicle (pad Y). Classic PC and Modern PC are that same stock layout. AZERTY (ZQSD) is the same keys written with French caps, so forward stays under the same finger - the launcher picks it by itself on a French keyboard. Editing any key turns the profile into Custom.</p>
           </div>
           <div class="setting-control-cell">
             <div class="segmented" role="radiogroup" aria-label="Controls profile">${keybindProfileOptions

@@ -467,8 +467,8 @@ export const fr: Record<string, string> = {
   // ── Engine graphics settings: descriptions ───────────────────────────────
   "The glyphs on screen. Auto follows what is connected: PlayStation symbols on a DualSense or DualShock 4, Xbox letters on an XInput pad, keyboard keys with no pad at all.":
     'Les glyphes affichés. Auto suit ce qui est branché : symboles PlayStation sur une DualSense ou une DualShock 4, lettres Xbox sur une manette XInput, touches du clavier sans manette.',
-  'Which devices the engine answers. Auto leaves keyboard, mouse and any controller live at once. Keyboard & Mouse turns on raw mouse look and the controls.ini layout and forces key-cap prompts. Gamepad switches the whole keyboard/mouse layer off, bindings included.':
-    'Les périphériques auxquels le moteur répond. Auto laisse clavier, souris et manette actifs en même temps. Clavier et souris active la visée souris brute et la disposition controls.ini, et force les invites en touches. Manette coupe toute la couche clavier/souris, assignations comprises.',
+  'Which devices the engine answers. Keyboard & Mouse is the default: the controls.ini layout and raw mouse look stay live even with a pad plugged in. Auto used to hand everything to whichever device moved last - any pad press mutes the keyboard for 300 ms, so the keys look dead with a controller connected. Gamepad switches the whole keyboard/mouse layer off, bindings included.':
+    'Les périphériques auxquels le moteur répond. Clavier et souris est le réglage par défaut : la disposition controls.ini et la visée souris brute restent actives même avec une manette branchée. Auto donnait la main au dernier périphérique utilisé : chaque appui sur la manette coupe le clavier 300 ms, les touches semblent donc mortes manette branchée. Manette coupe toute la couche clavier/souris, assignations comprises.',
   "Forwards the game's own PS5 trigger effects to L2/R2 (gun resistance, the throttle notch in cars), with the PS5 rumble curve and the light bar. On by itself as soon as a DualSense connects. DualSense only: the DualShock 4 has no adaptive trigger motors.":
     'Transmet à L2/R2 les effets de gâchette PS5 du jeu (résistance des armes, cran de l’accélérateur en voiture), avec la courbe de vibration PS5 et la barre lumineuse. S’active seul dès qu’une DualSense se connecte. DualSense uniquement : la DualShock 4 n’a pas de moteurs de gâchette adaptative.',
   "How the game's trigger rumble reaches a DualSense. Vibration is the PS5 behaviour; Rigid Wall swaps the vibration for a hard stop, which some players prefer with weapons.":
@@ -1387,4 +1387,40 @@ export const fr: Record<string, string> = {
   '{0} file(s) removed': '{0} fichier(s) retirés',
   '{0} file(s) were deleted since the install; install again to put them back.':
     '{0} fichier(s) ont été supprimés depuis l’installation ; réinstalle pour les remettre.',
+
+  // ── Commandes : noms et descriptions des boutons ─────────────────────────
+  'Run / Sprint (A)':
+    'Courir / Sprint (A)',
+  'Xbox A in this title: hold it to run and sprint on foot. The ini calls it `sprint` because the name follows the button — Shift in the Classic PC layout.':
+    'Touche A Xbox dans ce jeu : maintiens-la pour courir et sprinter à pied. Le fichier ini l\'appelle `sprint` parce que le nom suit le bouton — Maj dans la disposition Clavier PC classique.',
+  'Jump / Climb (X)':
+    'Sauter / Grimper (X)',
+  'Xbox X in this title: jumps, climbs and vaults on foot, hops the waves in a boat. The ini name follows the button — Space in the Classic PC layout.':
+    'Touche X Xbox dans ce jeu : saute, grimpe et franchit à pied, fait sauter un bateau par-dessus les vagues. Le nom ini suit le bouton — Espace dans la disposition Clavier PC classique.',
+  'A second key that also sends the X button (jump). Unbound by default.':
+    'Une seconde touche qui envoie aussi le bouton X (saut). Non assignée par défaut.',
+  'Reload / Back (B)':
+    'Recharger / Retour (B)',
+  'Xbox B in this title: reloads a weapon and backs out of a menu. R in the Classic PC layout.':
+    'Touche B Xbox dans ce jeu : recharge une arme et sort d\'un menu. R dans la disposition Clavier PC classique.',
+  'Interact / Enter-Exit Vehicle (Y)':
+    'Interagir / Entrer-Sortir du véhicule (Y)',
+  'The D-pad Right context action: pick up, talk, open, use. E in the Classic PC layout.':
+    'L\'action contextuelle de la croix directionnelle droite : ramasser, parler, ouvrir, utiliser. E dans la disposition Clavier PC classique.',
+  'Opens the weapon wheel; the mouse picks the item and the wheel scrolls through it. Tab in the Classic PC layout.':
+    'Ouvre la roue des armes ; la souris choisit l\'objet et la molette fait défiler. Tab dans la disposition Clavier PC classique.',
+  'Takes cover on foot, fires from a car or a boat. Q in the Classic PC layout, Mouse5 on AZERTY.':
+    'Se mettre à couvert à pied, tirer depuis une voiture ou un bateau. Q dans la disposition Clavier PC classique, Mouse5 en AZERTY.',
+  'Crouch / Stealth (L3)':
+    'S\'accroupir / Furtif (L3)',
+  'Left stick click in this title: crouches and sneaks on foot, sounds the horn at the wheel, works the landing gear in an aircraft. The ini calls it `crouch` — Ctrl in the Classic PC layout.':
+    'Clic du stick gauche dans ce jeu : s\'accroupir et avancer discrètement à pied, klaxonner au volant, sortir le train d\'atterrissage en avion. Le fichier ini l\'appelle `crouch` — Ctrl dans la disposition Clavier PC classique.',
+  'Looks over the shoulder on foot and at the wheel. C in the Classic PC layout.':
+    'Regarde par-dessus l\'épaule à pied et au volant. C dans la disposition Clavier PC classique.',
+  'Triggers the characters special ability with one key. Caps Lock in the Classic PC layout.':
+    'Déclenche la capacité spéciale du personnage avec une seule touche. Verr. Maj dans la disposition Clavier PC classique.',
+  'Melee / jump':
+    'Mêlée / saut',
+  'Every profile here is the layout this build actually answers: Shift runs (pad A), Space jumps (pad X), Ctrl crouches (pad L3), R reloads (pad B), F enters a vehicle (pad Y). Classic PC and Modern PC are that same stock layout. AZERTY (ZQSD) is the same keys written with French caps, so forward stays under the same finger - the launcher picks it by itself on a French keyboard. Editing any key turns the profile into Custom.':
+    'Chaque profil est la disposition à laquelle cette version répond vraiment : Maj court (bouton A), Espace saute (bouton X), Ctrl s\'accroupit (bouton L3), R recharge (bouton B), F entre dans un véhicule (bouton Y). PC classique et PC moderne sont cette même disposition d\'origine. AZERTY (ZQSD) est la même disposition écrite avec les touches françaises, pour que l\'avant reste sous le même doigt - le lanceur la choisit seul sur un clavier français. Modifier une touche transforme le profil en Personnalisé.',
 }

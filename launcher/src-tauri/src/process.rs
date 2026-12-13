@@ -1392,11 +1392,27 @@ mod tests {
     }
 
     #[test]
-    fn auto_controller_options_set_nothing() {
+    fn controller_env_asks_for_the_keyboard_layout_by_default() {
         let launch = config::LaunchOptions::default();
         let env = controller_env(&launch);
-        // Left at Auto the engine must keep choosing: `LARP_DS_TRIGGERS=1`
-        // would force the PS5 rumble curve onto Xbox pads.
+        // `auto` lets an active pad mute the keyboard (300 ms after each press,
+        // for good while one reports a held button), so the shipped default is
+        // `mnk`. Everything else stays at Auto: `LARP_DS_TRIGGERS=1` would force
+        // the PS5 rumble curve onto Xbox pads.
+        assert_eq!(
+            env,
+            vec![("LARP_CONTROLS", "mnk".to_owned())],
+            "{env:?}"
+        );
+    }
+
+    #[test]
+    fn auto_controller_options_set_nothing() {
+        let launch = config::LaunchOptions {
+            controls: "auto".into(),
+            ..config::LaunchOptions::default()
+        };
+        let env = controller_env(&launch);
         assert!(env.is_empty(), "{env:?}");
     }
 

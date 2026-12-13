@@ -200,7 +200,7 @@ impl Default for LaunchOptions {
             vsync: false,
             async_compute: true,
             weather_fix: false,
-            controls: "auto".into(),
+            controls: "mnk".into(),
             prompts: "auto".into(),
             pad_source: "auto".into(),
             ds_triggers: true,
@@ -357,6 +357,18 @@ impl Config {
                 }
                 if config.launch.rt != "hardware" {
                     config.launch.rt = "hardware".into();
+                    dirty = true;
+                }
+                // `auto` hands the engine to whichever device moved last: any
+                // pad press mutes the keyboard mapping for 300 ms, and a pad
+                // that reports a held button (a drifting stick, a mod menu
+                // holding a mask) mutes it for the whole session - which is
+                // exactly how the keys "stop working" with a DualSense plugged
+                // in. The title is played with keyboard and mouse here, so the
+                // shipped default is `mnk`; the pad keeps working either way and
+                // `pad` is still there for pad-only play.
+                if config.launch.controls == "auto" {
+                    config.launch.controls = "mnk".into();
                     dirty = true;
                 }
                 if !SUPPORTED_LANGUAGES.contains(&config.language.as_str()) {
@@ -747,9 +759,10 @@ mod tests {
     }
 
     #[test]
-    fn controller_options_default_to_auto_and_ps5_behaviour() {
+    fn controller_options_default_to_the_keyboard_layout_and_ps5_behaviour() {
         let launch = LaunchOptions::default();
-        assert_eq!(launch.controls, "auto");
+        // `mnk`, not `auto`: in `auto` a pad press mutes the keyboard mapping.
+        assert_eq!(launch.controls, "mnk");
         assert_eq!(launch.prompts, "auto");
         assert_eq!(launch.ds_trigger_rumble, "vibration");
         assert!(launch.ds_triggers);
@@ -767,7 +780,8 @@ mod tests {
         assert_eq!(loaded.launch.console, "series-x");
         assert!(!loaded.launch.ds_triggers);
         // Written by an older launcher: the new keys fall back, not to empty.
-        assert_eq!(loaded.launch.controls, "auto");
+        // `controls` falls back to `mnk` like a fresh file (see `load`).
+        assert_eq!(loaded.launch.controls, "mnk");
         assert_eq!(loaded.launch.prompts, "auto");
         assert_eq!(loaded.launch.ds_trigger_rumble, "vibration");
     }
