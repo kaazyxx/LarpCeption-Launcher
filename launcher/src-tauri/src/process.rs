@@ -504,16 +504,23 @@ fn prepare_command(config: &Config, root: &Path, kind: Kind) -> Result<Command> 
     };
     if let Some(mult) = xess_fg_mult {
         child.env("LARP_XESS_FG", mult);
-    } else if let Some(mfg) =
-        resolve_mfg_unlocker(root, &paths.game_dir, launch, streamline_dir.is_some())?
-    {
-        child.env("LARP_MFG_UNLOCKER", mfg);
-        // LarpCeption already configures the unlocker: keep its first-launch menu closed.
-        let ini = root.join(MFG_UI_INI);
-        let text = fs::read_to_string(&ini).unwrap_or_default();
-        if let Some(seen) = mfg_menu_marked_seen(&text) {
-            if let Err(error) = fs::write(&ini, seen) {
-                eprintln!("could not write {}: {error}", ini.display());
+    } else if launch.use_mfg_unlocker && streamline_dir.is_some() {
+        // The unlocker is built into the engine: `1` switches it on (on Ada it
+        // patches the DLSS-G gate; on Blackwell multi-frame generation is
+        // native). Sending a DLL path here read as "not enabled" and silently
+        // switched it off, and requiring the external DLL to exist at all
+        // meant nobody without one ever got the unlock. An external DLL, when
+        // one is configured or found, is only used for the overlay bookkeeping
+        // below; the engine stands down on its own when one is loaded.
+        child.env("LARP_MFG_UNLOCKER", "1");
+        if resolve_mfg_unlocker(root, &paths.game_dir, launch, true)?.is_some() {
+            // LarpCeption already configures the unlocker: keep its first-launch menu closed.
+            let ini = root.join(MFG_UI_INI);
+            let text = fs::read_to_string(&ini).unwrap_or_default();
+            if let Some(seen) = mfg_menu_marked_seen(&text) {
+                if let Err(error) = fs::write(&ini, seen) {
+                    eprintln!("could not write {}: {error}", ini.display());
+                }
             }
         }
     }
@@ -1397,11 +1404,20 @@ mod tests {
         let env = controller_env(&launch);
         // `auto` lets an active pad mute the keyboard (300 ms after each press,
         // for good while one reports a held button), so the shipped default is
-        // `mnk`. Everything else stays at Auto: `LARP_DS_TRIGGERS=1` would force
-        // the PS5 rumble curve onto Xbox pads.
+        // `mnk`. The pad source defaults to the native HID reader, because
+        // SDL3 taking over the pads starves it (adaptive triggers, light bar,
+        // touchpad click); Xbox pads still arrive through XInput. Everything
+        // else stays at Auto: `LARP_DS_TRIGGERS=1` would force the PS5 rumble
+        // curve onto Xbox pads.
         assert_eq!(
             env,
-            vec![("LARP_CONTROLS", "mnk".to_owned())],
+            vec![
+                ("LARP_CONTROLS", "mnk".to_owned()),
+                (
+                    "LARP_SDL_PATH",
+                    native_pads_folder().display().to_string()
+                ),
+            ],
             "{env:?}"
         );
     }
@@ -1410,6 +1426,7 @@ mod tests {
     fn auto_controller_options_set_nothing() {
         let launch = config::LaunchOptions {
             controls: "auto".into(),
+            pad_source: "auto".into(),
             ..config::LaunchOptions::default()
         };
         let env = controller_env(&launch);
@@ -1484,6 +1501,7 @@ mod tests {
         let launch = config::LaunchOptions {
             ds_lightbar: "dynamic".into(),
             controls: "nonsense".into(),
+            pad_source: "auto".into(),
             prompts: "".into(),
             ds_trigger_rumble: "nonsense".into(),
             ..Default::default()

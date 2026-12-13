@@ -165,8 +165,8 @@ export const launchFields: LaunchFieldMeta[] = [
     description: 'Which layer reads the pads. Auto loads SDL3.dll when it sits beside larp.exe, which reads any pad — but SDL drops the DualShock 4 / DualSense touchpad click, and the adaptive triggers and light bar need the engine\'s own reader. PlayStation (HID) keeps SDL out of the way, so the touchpad opens the map and the trigger effects work on a PlayStation pad.',
     control: 'segmented',
     choices: [
-      ['auto', 'Auto (SDL3)'],
       ['native', 'PlayStation (HID)'],
+      ['auto', 'Auto (SDL3)'],
     ],
   },
   {

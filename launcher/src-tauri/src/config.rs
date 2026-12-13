@@ -202,7 +202,7 @@ impl Default for LaunchOptions {
             weather_fix: false,
             controls: "mnk".into(),
             prompts: "auto".into(),
-            pad_source: "auto".into(),
+            pad_source: "native".into(),
             ds_triggers: true,
             ds_trigger_rumble: "vibration".into(),
             ds_lightbar: "dynamic".into(),
@@ -404,6 +404,15 @@ impl Config {
                 // `pad` is still there for pad-only play.
                 if config.launch.controls == "auto" {
                     config.launch.controls = "mnk".into();
+                    dirty = true;
+                }
+                // SDL3 taking over the pads starves the engine's own HID
+                // reader, and with it the adaptive triggers, the light bar
+                // and the DualSense touchpad click (Xbox pads still arrive
+                // through XInput). The shipped source is the native reader,
+                // so an older `auto` file moves to it once, like `controls`.
+                if config.launch.pad_source == "auto" {
+                    config.launch.pad_source = "native".into();
                     dirty = true;
                 }
                 if !SUPPORTED_LANGUAGES.contains(&config.language.as_str()) {
@@ -798,6 +807,7 @@ mod tests {
         let launch = LaunchOptions::default();
         // `mnk`, not `auto`: in `auto` a pad press mutes the keyboard mapping.
         assert_eq!(launch.controls, "mnk");
+        assert_eq!(launch.pad_source, "native");
         assert_eq!(launch.prompts, "auto");
         assert_eq!(launch.ds_trigger_rumble, "vibration");
         assert!(launch.ds_triggers);
