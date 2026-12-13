@@ -526,7 +526,19 @@ fn prepare_command(config: &Config, root: &Path, kind: Kind) -> Result<Command> 
     }
     if launch.resolution != DEFAULT {
         let resolution = SETTINGS.iter().find(|def| def.key == "resolution").unwrap();
-        child.env(resolution.env.unwrap(), &launch.resolution);
+        // "native" follows the screen the game runs on: the title only
+        // presents its fixed sizes, so the panel mode resolves to the
+        // nearest supported one here, at launch.
+        let resolved: Option<String> = if launch.resolution == "native" {
+            crate::hardware::detect().display.map(|d| {
+                crate::settings::nearest_supported_resolution(d.width, d.height).to_owned()
+            })
+        } else {
+            Some(launch.resolution.clone())
+        };
+        if let Some(value) = resolved {
+            child.env(resolution.env.unwrap(), value);
+        }
     }
     if launch.dlss_preset != DEFAULT {
         child.env("LARP_DLSS_PRESET", &launch.dlss_preset);

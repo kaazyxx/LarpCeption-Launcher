@@ -937,11 +937,14 @@ function defaultResolutionLabel(): string {
 
 function renderResolutionSelectHtml(id: string): string {
   const resDef = definitions.get('resolution')
-  const choices = resDef?.choices ?? ['1280x720', '1600x900', '1920x1080', '2560x1440', '3840x2160']
+  const choices = resDef?.choices ?? ['native', '1280x720', '1600x900', '1920x1080', '2560x1440', '3840x2160']
   const current = config.launch.resolution
+  const nativeLabel = hardware?.display
+    ? t('Native ({0}\u00d7{1})', String(hardware.display.width), String(hardware.display.height))
+    : t('Native')
   const opts: [string, string][] = [
     ['default', defaultResolutionLabel()],
-    ...choices.map(c => [c, formatChoiceLabel(c)] as [string, string]),
+    ...choices.map(c => [c, c === 'native' ? nativeLabel : formatChoiceLabel(c)] as [string, string]),
   ]
   return `
     <div class="select-wrap">

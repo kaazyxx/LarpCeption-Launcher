@@ -285,6 +285,11 @@ pub const SETTINGS: &[Setting] = &[
         // buffers again for a changed size.
         target: Target::OutputSize { width_at: 0x654, height_at: 0x658 },
         choices: &[
+            // The monitor's own mode. The title only presents the fixed
+            // sizes below, so the launcher resolves this token at launch to
+            // the nearest of them for the screen the game runs on; it is a
+            // launch-only value and never reaches settings.ini.
+            c("native", size(0, 0)),
             c("3840x2160", size(3840, 2160)),
             c("5120x1440", size(5120, 1440)),
             c("3440x1440", size(3440, 1440)),

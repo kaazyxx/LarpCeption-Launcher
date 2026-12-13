@@ -206,10 +206,14 @@ pub fn recommend(current: &BTreeMap<String, String>) -> Recommendation {
         format!("{}x{}", p.width, p.height)
     };
     // The title only presents its fixed list of sizes, so a raw monitor mode
-    // outside it cannot be saved as the launch resolution at all. Offer the
-    // nearest supported size; the message still names the real panel mode.
-    let native = crate::settings::nearest_supported_resolution(p.width, p.height)
-        .to_owned();
+    // cannot be saved as the launch resolution at all. Offer the `native`
+    // choice instead: the launcher resolves it at launch to the nearest
+    // supported size for this screen. The message names the real panel mode.
+    let native = if p.width == 0 {
+        "2560x1440".to_owned()
+    } else {
+        "native".to_owned()
+    };
     let mut items = Vec::new();
     let mut score: i32 = 100;
 
