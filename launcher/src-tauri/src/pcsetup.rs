@@ -499,14 +499,14 @@ fn check_mfg(facts: &Facts, config: &Config, root: &Path) -> Option<Check> {
                 missing.push("MFG-Unlocker");
             }
             if missing.is_empty() {
-                Check::new("mfg", title, Status::Ok, format!("RTX {generation}: Streamline and the MFG-Unlocker are installed, DLSS Frame Generation is unlocked."))
+                Check::new("mfg", title, Status::Ok, format!("RTX {generation}: Streamline and the MFG-Unlocker are installed for DLSS Frame Generation. If the game stays on \"DLSS-G through Streamline: off\", pick the MVFG frame generator: it runs on any card, up to 6x."))
             } else {
                 Check::new(
                     "mfg",
                     title,
                     Status::Warn,
                     format!(
-                        "RTX {generation}: DLSS Frame Generation only runs here through Streamline and the MFG-Unlocker. Missing: {}. Install them in Runtimes.",
+                        "RTX {generation}: DLSS Frame Generation only runs here through Streamline and the MFG-Unlocker. Missing: {}. Install them in Runtimes, or pick the MVFG frame generator, which needs neither.",
                         missing.join(", ")
                     ),
                 )

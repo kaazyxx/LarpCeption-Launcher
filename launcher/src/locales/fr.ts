@@ -1180,10 +1180,10 @@ export const fr: Record<string, string> = {
     'RTX 40 : le déblocage intégré à LarpCeption ouvre le 3x et le 4x de la DLSS Frame Generation.',
   'RTX 40: an MFG-Unlocker DLL is installed but Streamline is not, so the DLL cannot work and LarpCeption skips its own unlock. Install Streamline in Runtimes (or remove the DLL from the mfg folder).':
     'RTX 40 : un DLL MFG-Unlocker est installé mais pas Streamline, donc le DLL ne peut pas marcher et LarpCeption saute son propre déblocage. Installe Streamline dans Composants (ou retire le DLL du dossier mfg).',
-  'RTX {0}: Streamline and the MFG-Unlocker are installed, DLSS Frame Generation is unlocked.':
-    'RTX {0} : Streamline et le MFG-Unlocker sont installés, la DLSS Frame Generation est débloquée.',
-  'RTX {0}: DLSS Frame Generation only runs here through Streamline and the MFG-Unlocker. Missing: {1}. Install them in Runtimes.':
-    'RTX {0} : ici, la DLSS Frame Generation ne marche qu’avec Streamline et le MFG-Unlocker. Manquant : {1}. Installe-les dans Composants.',
+  'RTX {0}: Streamline and the MFG-Unlocker are installed for DLSS Frame Generation. If the game stays on "DLSS-G through Streamline: off", pick the MVFG frame generator: it runs on any card, up to 6x.':
+    'RTX {0} : Streamline et le MFG-Unlocker sont installés pour la DLSS Frame Generation. Si le jeu reste sur « DLSS-G through Streamline: off », choisis le générateur MVFG : il marche sur toutes les cartes, jusqu’à 6x.',
+  'RTX {0}: DLSS Frame Generation only runs here through Streamline and the MFG-Unlocker. Missing: {1}. Install them in Runtimes, or pick the MVFG frame generator, which needs neither.':
+    'RTX {0} : ici, la DLSS Frame Generation ne marche qu’avec Streamline et le MFG-Unlocker. Manquant : {1}. Installe-les dans Composants, ou choisis le générateur MVFG, qui n’a besoin d’aucun des deux.',
   'Matches the recommendation for {0} GB: {1}.': 'Correspond à la recommandation pour {0} GB : {1}.',
   'Memory and disk': 'Mémoire et disque',
   'Missing shader-replace folder next to larp.exe. Extract the full LarpCeption-win64.zip archive (including shader-replace) into one folder.':

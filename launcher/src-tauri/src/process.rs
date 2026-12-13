@@ -290,6 +290,7 @@ const MANAGED_LARP_ENV_KEYS: &[&str] = &[
     "LARP_XESS_FG",
     "LARP_MFG_UNLOCKER",
     "LARP_MFG_UNLOCKER_DLL",
+    "LARP_FG_BACKEND",
     "LARP_DLSS_PRESET",
     "LARP_DLSS_INT8",
     "LARP_DLSS_INT8_DIR",
@@ -315,6 +316,18 @@ const MANAGED_LARP_ENV_KEYS: &[&str] = &[
     "LARP_KEPT_MIPS_MB",
     "LARP_DSTORAGE_CACHE_GB",
 ];
+
+/// Whether the MFG Unlocker has a generator to unlock: DLSS frame generation
+/// (or Skodar, DLSS through Streamline), named or left at Auto.
+///
+/// The unlocker makes the engine take Streamline's swap chain, and while that
+/// swap chain presents the engine's own generators (MVFG, FSR, DittoSR) never
+/// run. With one of those chosen, the unlocker only switched frame generation
+/// off: an RTX 30 on MVFG showed "DLSS-G through Streamline: off" all session.
+pub fn mfg_unlocker_applies(settings: &crate::settings::Values) -> bool {
+    let generator = settings.get("frame_generator").map(|v| v.trim().to_ascii_lowercase()).unwrap_or_default();
+    matches!(generator.as_str(), "" | "default" | "dlss" | "1" | "skodar" | "5")
+}
 
 /// What LarpCeption v2's own `Play-SeriesX-DLSS.bat` / `Play-SeriesS-DLSS.bat`
 /// set for stability, which the launcher used to leave out: the crash fixes
@@ -611,7 +624,7 @@ fn prepare_command(config: &Config, root: &Path, kind: Kind) -> Result<Command> 
     };
     if let Some(mult) = xess_fg_mult {
         child.env("LARP_XESS_FG", mult);
-    } else if launch.use_mfg_unlocker {
+    } else if launch.use_mfg_unlocker && mfg_unlocker_applies(&saved_settings) {
         // The unlocker is built into the engine: `1` switches it on (on Ada it
         // patches the DLSS-G gate inside nvngx_dlssg, on either frame
         // generation backend; on Blackwell multi-frame generation is native).
@@ -635,6 +648,16 @@ fn prepare_command(config: &Config, root: &Path, kind: Kind) -> Result<Command> 
                     eprintln!("could not write {}: {error}", ini.display());
                 }
             }
+        }
+    } else {
+        // Off, said out loud: unset, the engine takes `mfg_unlocker = 1` from
+        // its own F10 menu file and switches the unlocker back on.
+        child.env("LARP_MFG_UNLOCKER", "0");
+        if !mfg_unlocker_applies(&saved_settings) {
+            // MVFG, FSR and DittoSR are the engine's own generators: they only
+            // present on its own swap chain, which Streamline's (a menu
+            // `fg_backend = streamline`) replaces. `ngx` wins over both.
+            child.env("LARP_FG_BACKEND", "ngx");
         }
     }
     if launch.resolution != DEFAULT {
@@ -902,6 +925,9 @@ impl Runner {
                 let saved = crate::settings::load(&config.paths.data_dir).unwrap_or_default();
                 if let Some(why) = frame_generation_blocked(&saved) {
                     output.note(why);
+                }
+                if config.launch.use_mfg_unlocker && !mfg_unlocker_applies(&saved) {
+                    output.note("MFG Unlocker left off for this run (and frame generation kept on LarpCeption's own swap chain): the frame generator is not DLSS, and Streamline's swap chain would stop it from running.");
                 }
             }
             let result = runner.run(first, &config, &root, &mut output);
@@ -1309,6 +1335,60 @@ fn diagnose_cpp_exception(kind: Kind, crash_tail: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_launch_on_mvfg_keeps_the_unlocker_and_streamline_out() {
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path().join("launcher");
+        let game = temp.path().join("game");
+        fs::create_dir_all(&game).unwrap();
+        fs::write(game.join(GAME_EXE), b"exe").unwrap();
+        let config = Config {
+            paths: config::Paths {
+                game_dir: game,
+                larp_exe: root.join("larp.exe"),
+                data_dir: temp.path().join("data"),
+                cache_dir: temp.path().join("cache"),
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+        assert!(config.launch.use_mfg_unlocker);
+        let env_of = |config: &Config, key: &str| -> Option<String> {
+            prepare_command(config, &root, Kind::Play)
+                .unwrap()
+                .get_envs()
+                .find(|(k, _)| *k == key)
+                .and_then(|(_, v)| v.map(|v| v.to_string_lossy().into_owned()))
+        };
+        let pick = |generator: &str| {
+            let changes: crate::settings::Values = [("frame_generator".to_owned(), generator.to_owned())].into_iter().collect();
+            crate::settings::save(&config.paths.data_dir, &changes).unwrap();
+        };
+        pick("mvfg");
+        assert_eq!(env_of(&config, "LARP_MFG_UNLOCKER").as_deref(), Some("0"));
+        assert_eq!(env_of(&config, "LARP_FG_BACKEND").as_deref(), Some("ngx"));
+        pick("dlss");
+        assert_eq!(env_of(&config, "LARP_MFG_UNLOCKER").as_deref(), Some("1"));
+        assert_eq!(env_of(&config, "LARP_FG_BACKEND"), None, "the engine picks Streamline itself");
+        // Unlocker switched off in the launcher: off for the engine too, not the menu's 1.
+        let mut off = config.clone();
+        off.launch.use_mfg_unlocker = false;
+        assert_eq!(env_of(&off, "LARP_MFG_UNLOCKER").as_deref(), Some("0"));
+    }
+
+    #[test]
+    fn mfg_unlocker_only_applies_to_dlss_generators() {
+        let with = |generator: Option<&str>| -> crate::settings::Values {
+            generator.map(|g| [("frame_generator".to_owned(), g.to_owned())].into_iter().collect()).unwrap_or_default()
+        };
+        for generator in [None, Some("default"), Some("dlss"), Some("skodar")] {
+            assert!(mfg_unlocker_applies(&with(generator)), "{generator:?}");
+        }
+        for generator in ["mvfg", "fsr", "ditto"] {
+            assert!(!mfg_unlocker_applies(&with(Some(generator))), "{generator}");
+        }
+    }
 
     #[test]
     fn frame_generation_without_a_usable_upscaler_is_reported() {
