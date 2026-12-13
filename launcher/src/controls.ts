@@ -97,7 +97,7 @@ export const launchFields: LaunchFieldMeta[] = [
   {
     key: 'useMfgUnlocker',
     label: 'Built-in MFG-Unlocker',
-    description: 'Automatically unlocks native Streamline DLSS Frame Generation (2×–4×) on GeForce RTX 20/30/40 GPUs.',
+    description: 'Unlocks DLSS Frame Generation beyond 2x. RTX 50: native, nothing needed. RTX 40: built into LarpCeption. RTX 20/30: needs Streamline and the MFG-Unlocker from Runtimes (PC Setup says what is missing).',
     control: 'toggle',
   },
   {

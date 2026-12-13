@@ -450,6 +450,71 @@ fn check_hags(facts: &Facts) -> Option<Check> {
     })
 }
 
+/// The GeForce RTX generation in an adapter name (20, 30, 40, 50), from the
+/// model number after "RTX" ("RTX 4070 Ti", "RTX 3060 Laptop GPU"). `None` for
+/// anything else, workstation cards ("RTX A4000", "RTX 4000 Ada") included.
+fn rtx_generation(gpu: &str) -> Option<u32> {
+    let upper = gpu.to_ascii_uppercase();
+    let after = &upper[upper.find("RTX")? + 3..];
+    let digits: String = after.trim_start().chars().take_while(char::is_ascii_digit).collect();
+    if digits.len() != 4 {
+        return None;
+    }
+    let generation: u32 = digits[..2].parse().ok()?;
+    // A model number ends in 50..90 ("4060", "3090"); "4000" is a workstation card.
+    let tier: u32 = digits[2..].parse().ok()?;
+    (matches!(generation, 20 | 30 | 40 | 50) && tier >= 50).then_some(generation)
+}
+
+/// What DLSS frame generation needs on this card, when the MFG Unlocker is on.
+/// RTX 50 has multi frame generation natively; RTX 40 gets the engine's
+/// built-in unlock, unless an external unlocker DLL is loaded without
+/// Streamline (the engine then defers to a DLL that cannot work); RTX 20/30
+/// only get frame generation through Streamline plus the external unlocker.
+fn check_mfg(facts: &Facts, config: &Config, root: &Path) -> Option<Check> {
+    if facts.vendor != 0x10de || !config.launch.use_mfg_unlocker {
+        return None;
+    }
+    let generation = rtx_generation(&facts.gpu)?;
+    let game = &config.paths.game_dir;
+    let streamline = crate::process::streamline_installed(root, game);
+    let custom = !config.launch.mfg_unlocker.as_os_str().is_empty() && config.launch.mfg_unlocker.is_file();
+    let dll = custom || crate::process::find_mfg_unlocker_dll(root, game).is_some();
+    let title = "Frame generation (MFG Unlocker)";
+    Some(match generation {
+        50 => Check::new("mfg", title, Status::Ok, "RTX 50: multi frame generation up to 6x is native, nothing to unlock."),
+        40 if dll && !streamline => Check::new(
+            "mfg",
+            title,
+            Status::Warn,
+            "RTX 40: an MFG-Unlocker DLL is installed but Streamline is not, so the DLL cannot work and LarpCeption skips its own unlock. Install Streamline in Runtimes (or remove the DLL from the mfg folder).",
+        ),
+        40 => Check::new("mfg", title, Status::Ok, "RTX 40: LarpCeption's built-in unlocker opens 3x and 4x on DLSS Frame Generation."),
+        _ => {
+            let mut missing = Vec::new();
+            if !streamline {
+                missing.push("Streamline");
+            }
+            if !dll {
+                missing.push("MFG-Unlocker");
+            }
+            if missing.is_empty() {
+                Check::new("mfg", title, Status::Ok, format!("RTX {generation}: Streamline and the MFG-Unlocker are installed, DLSS Frame Generation is unlocked."))
+            } else {
+                Check::new(
+                    "mfg",
+                    title,
+                    Status::Warn,
+                    format!(
+                        "RTX {generation}: DLSS Frame Generation only runs here through Streamline and the MFG-Unlocker. Missing: {}. Install them in Runtimes.",
+                        missing.join(", ")
+                    ),
+                )
+            }
+        }
+    })
+}
+
 /// Files of the game dump whose absence the title asserts on.
 const GAME_FILES: &[(&str, &str)] = &[
     ("appdata0.rpf", "appdata0.rpf next to game_scarlett_master.exe"),
@@ -680,6 +745,7 @@ pub fn run_checks(config: &Config, root: &Path, console: &str, texture: &str) ->
     checks.extend(check_nvprofile(&facts, exe, root));
     checks.extend(check_gpu_preference(&facts, exe));
     checks.extend(check_hags(&facts));
+    checks.extend(check_mfg(&facts, config, root));
     checks.push(check_game_files(&config.paths.game_dir));
     checks.push(check_shader_replace(config, root));
     checks.push(check_controllers(&procs));
@@ -1082,6 +1148,63 @@ pub fn import_saves(source: &Path, data_dir: &Path) -> Result<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn rtx_generations_come_from_the_model_number() {
+        assert_eq!(rtx_generation("NVIDIA GeForce RTX 5070"), Some(50));
+        assert_eq!(rtx_generation("NVIDIA GeForce RTX 4070 Ti SUPER"), Some(40));
+        assert_eq!(rtx_generation("NVIDIA GeForce RTX 3060 Laptop GPU"), Some(30));
+        assert_eq!(rtx_generation("NVIDIA GeForce RTX 2080 SUPER"), Some(20));
+        assert_eq!(rtx_generation("NVIDIA GeForce RTX 4050 Laptop GPU"), Some(40));
+        assert_eq!(rtx_generation("NVIDIA RTX 4000 Ada Generation"), None);
+        assert_eq!(rtx_generation("NVIDIA RTX A4000"), None);
+        assert_eq!(rtx_generation("NVIDIA GeForce GTX 1080 Ti"), None);
+        assert_eq!(rtx_generation("AMD Radeon RX 7900 XTX"), None);
+    }
+
+    fn nvidia(gpu: &str) -> Facts {
+        Facts { gpu: gpu.into(), vendor: 0x10de, vram_gb: 12.0, nvidia_driver: None, adapters: 1, ram_gb: 32.0 }
+    }
+
+    #[test]
+    fn mfg_check_names_what_each_generation_is_missing() {
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path().join("bin");
+        let mut config = Config::default();
+        config.paths.game_dir = temp.path().join("game");
+        config.launch.use_mfg_unlocker = true;
+        let detail = |gpu: &str, config: &Config| {
+            let c = check_mfg(&nvidia(gpu), config, &root).unwrap();
+            (c.status, c.detail)
+        };
+
+        // Nothing installed.
+        let (s, d) = detail("NVIDIA GeForce RTX 3070", &config);
+        assert_eq!(s, Status::Warn);
+        assert!(d.contains("Streamline, MFG-Unlocker"), "{d}");
+        assert_eq!(detail("NVIDIA GeForce RTX 4070", &config).0, Status::Ok, "built-in unlock");
+        assert_eq!(detail("NVIDIA GeForce RTX 5070", &config).0, Status::Ok);
+
+        // The DLL alone: RTX 40 now loses its built-in unlock.
+        fs::create_dir_all(root.join("mfg")).unwrap();
+        fs::write(root.join("mfg").join("MFGUnlocker.dll"), b"dll").unwrap();
+        assert_eq!(detail("NVIDIA GeForce RTX 4070", &config).0, Status::Warn);
+        let (_, d) = detail("NVIDIA GeForce RTX 2060", &config);
+        assert!(d.contains("Missing: Streamline."), "{d}");
+
+        // Both: everyone is fine.
+        fs::create_dir_all(root.join("streamline")).unwrap();
+        fs::write(root.join("streamline").join("sl.interposer.dll"), b"dll").unwrap();
+        for gpu in ["NVIDIA GeForce RTX 2060", "NVIDIA GeForce RTX 3080", "NVIDIA GeForce RTX 4090"] {
+            assert_eq!(detail(gpu, &config).0, Status::Ok, "{gpu}");
+        }
+
+        // Unlocker off, AMD, GTX: no check at all.
+        config.launch.use_mfg_unlocker = false;
+        assert!(check_mfg(&nvidia("NVIDIA GeForce RTX 3070"), &config, &root).is_none());
+        config.launch.use_mfg_unlocker = true;
+        assert!(check_mfg(&nvidia("NVIDIA GeForce GTX 1660"), &config, &root).is_none());
+    }
 
     #[test]
     fn presets_follow_vram() {

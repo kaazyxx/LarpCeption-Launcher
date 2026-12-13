@@ -187,12 +187,21 @@ fn resolve_mfg_unlocker(
         config::validate_path("mfgUnlocker", &launch.mfg_unlocker)?;
         return Ok(Some(launch.mfg_unlocker.clone()));
     }
-    Ok([
-        root.join("mfg").join("MFGUnlocker.dll"),
-        game_dir.join("bin").join("mfg").join("MFGUnlocker.dll"),
-    ]
-    .into_iter()
-    .find(|file| file.is_file()))
+    Ok(find_mfg_unlocker_dll(root, game_dir))
+}
+
+/// An external MFG-Unlocker in a `mfg` folder beside larp.exe or in the
+/// game's `bin`, under either of the names the engine accepts.
+pub(crate) fn find_mfg_unlocker_dll(root: &Path, game_dir: &Path) -> Option<PathBuf> {
+    [root.join("mfg"), game_dir.join("bin").join("mfg")]
+        .into_iter()
+        .flat_map(|dir| [dir.join("MFGUnlocker.dll"), dir.join("winmm.dll")])
+        .find(|file| file.is_file())
+}
+
+/// Whether Streamline (`sl.interposer.dll`) is installed for this engine.
+pub(crate) fn streamline_installed(root: &Path, game_dir: &Path) -> bool {
+    resolve_runtime_dir(root, game_dir, "streamline", "sl.interposer.dll").is_some()
 }
 
 /// The mod menu to start once the game is up. A path that no longer exists is
@@ -280,6 +289,7 @@ const MANAGED_LARP_ENV_KEYS: &[&str] = &[
     "LARP_OVERLAY_THEME",
     "LARP_XESS_FG",
     "LARP_MFG_UNLOCKER",
+    "LARP_MFG_UNLOCKER_DLL",
     "LARP_DLSS_PRESET",
     "LARP_DLSS_INT8",
     "LARP_DLSS_INT8_DIR",
@@ -558,16 +568,22 @@ fn prepare_command(config: &Config, root: &Path, kind: Kind) -> Result<Command> 
     };
     if let Some(mult) = xess_fg_mult {
         child.env("LARP_XESS_FG", mult);
-    } else if launch.use_mfg_unlocker && streamline_dir.is_some() {
+    } else if launch.use_mfg_unlocker {
         // The unlocker is built into the engine: `1` switches it on (on Ada it
-        // patches the DLSS-G gate; on Blackwell multi-frame generation is
-        // native). Sending a DLL path here read as "not enabled" and silently
-        // switched it off, and requiring the external DLL to exist at all
-        // meant nobody without one ever got the unlock. An external DLL, when
-        // one is configured or found, is only used for the overlay bookkeeping
-        // below; the engine stands down on its own when one is loaded.
+        // patches the DLSS-G gate inside nvngx_dlssg, on either frame
+        // generation backend; on Blackwell multi-frame generation is native).
+        // It used to be sent only when Streamline was installed, so an RTX 40
+        // without Streamline never got the built-in unlock.
         child.env("LARP_MFG_UNLOCKER", "1");
-        if resolve_mfg_unlocker(root, &paths.game_dir, launch, true)?.is_some() {
+        // RTX 20/30 need the external MFG-Unlocker, which only works through
+        // Streamline. The engine looks for it in `mfg\` beside larp.exe only:
+        // a DLL chosen in the launcher or kept in the game's `bin\mfg` was
+        // never loaded. Name it explicitly when Streamline is there to use it.
+        let external = resolve_mfg_unlocker(root, &paths.game_dir, launch, streamline_dir.is_some())?;
+        if let Some(dll) = &external {
+            child.env("LARP_MFG_UNLOCKER_DLL", dll);
+        }
+        if external.is_some() {
             // LarpCeption already configures the unlocker: keep its first-launch menu closed.
             let ini = root.join(MFG_UI_INI);
             let text = fs::read_to_string(&ini).unwrap_or_default();
@@ -1381,6 +1397,24 @@ mod tests {
             resolve_mfg_unlocker(&root, &game, &launch, true).unwrap(),
             None
         );
+    }
+
+    #[test]
+    fn mfg_unlocker_in_the_game_bin_is_named_to_the_engine() {
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path().join("bin");
+        let game = temp.path().join("game");
+        // The engine itself only looks beside larp.exe; this one sits in the game's bin.
+        let winmm = game.join("bin").join("mfg").join("winmm.dll");
+        fs::create_dir_all(winmm.parent().unwrap()).unwrap();
+        fs::write(&winmm, b"dll").unwrap();
+        assert_eq!(find_mfg_unlocker_dll(&root, &game), Some(winmm.clone()));
+        let launch = config::LaunchOptions::default();
+        assert_eq!(resolve_mfg_unlocker(&root, &game, &launch, true).unwrap(), Some(winmm));
+        assert!(!streamline_installed(&root, &game));
+        fs::create_dir_all(game.join("bin").join("streamline")).unwrap();
+        fs::write(game.join("bin").join("streamline").join("sl.interposer.dll"), b"dll").unwrap();
+        assert!(streamline_installed(&root, &game));
     }
 
     /// Every `"LARP_*"` key literal in `prepare_command`'s source, so a key added there later

@@ -148,8 +148,8 @@ export const fr: Record<string, string> = {
   'Path to Yasmani.exe. Leave it blank to keep the mod menu off.':
     'Chemin vers Yasmani.exe. Laisse vide pour garder le menu de mods désactivé.',
   'Built-in MFG-Unlocker': 'MFG-Unlocker intégré',
-  'Automatically unlocks native Streamline DLSS Frame Generation (2×–4×) on GeForce RTX 20/30/40 GPUs.':
-    'Débloque automatiquement la génération d’images DLSS Streamline native (2×–4×) sur les cartes GeForce RTX 20/30/40.',
+  'Unlocks DLSS Frame Generation beyond 2x. RTX 50: native, nothing needed. RTX 40: built into LarpCeption. RTX 20/30: needs Streamline and the MFG-Unlocker from Runtimes (PC Setup says what is missing).':
+    'Débloque la DLSS Frame Generation au-delà du 2x. RTX 50 : natif, rien à faire. RTX 40 : intégré à LarpCeption. RTX 20/30 : il faut Streamline et le MFG-Unlocker depuis Composants (Configuration PC indique ce qui manque).',
   'Custom MFG-Unlocker DLL': 'DLL MFG-Unlocker personnalisée',
   'Optional override DLL path. Leave blank to use the built-in verified mfg/MFGUnlocker.dll.':
     'Chemin DLL facultatif. Laisse vide pour utiliser le mfg/MFGUnlocker.dll intégré et vérifié.',
@@ -1155,6 +1155,17 @@ export const fr: Record<string, string> = {
   'Game files': 'Fichiers du jeu',
   'Graphics card': 'Carte graphique',
   'Hardware-accelerated GPU scheduling': 'Planification GPU accélérée par le matériel',
+  'Frame generation (MFG Unlocker)': 'Génération d’images (MFG Unlocker)',
+  'RTX 50: multi frame generation up to 6x is native, nothing to unlock.':
+    'RTX 50 : la génération multi-images jusqu’à 6x est native, rien à débloquer.',
+  'RTX 40: LarpCeption\'s built-in unlocker opens 3x and 4x on DLSS Frame Generation.':
+    'RTX 40 : le déblocage intégré à LarpCeption ouvre le 3x et le 4x de la DLSS Frame Generation.',
+  'RTX 40: an MFG-Unlocker DLL is installed but Streamline is not, so the DLL cannot work and LarpCeption skips its own unlock. Install Streamline in Runtimes (or remove the DLL from the mfg folder).':
+    'RTX 40 : un DLL MFG-Unlocker est installé mais pas Streamline, donc le DLL ne peut pas marcher et LarpCeption saute son propre déblocage. Installe Streamline dans Composants (ou retire le DLL du dossier mfg).',
+  'RTX {0}: Streamline and the MFG-Unlocker are installed, DLSS Frame Generation is unlocked.':
+    'RTX {0} : Streamline et le MFG-Unlocker sont installés, la DLSS Frame Generation est débloquée.',
+  'RTX {0}: DLSS Frame Generation only runs here through Streamline and the MFG-Unlocker. Missing: {1}. Install them in Runtimes.':
+    'RTX {0} : ici, la DLSS Frame Generation ne marche qu’avec Streamline et le MFG-Unlocker. Manquant : {1}. Installe-les dans Composants.',
   'Matches the recommendation for {0} GB: {1}.': 'Correspond à la recommandation pour {0} GB : {1}.',
   'Memory and disk': 'Mémoire et disque',
   'Missing shader-replace folder next to larp.exe. Extract the full LarpCeption-win64.zip archive (including shader-replace) into one folder.':
