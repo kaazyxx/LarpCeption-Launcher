@@ -330,6 +330,19 @@ fn parse_flag(input: &str) -> Option<bool> {
     }
 }
 
+/// The engine's `vehicle_auto_center` is a three-way mode, not a flag: `1`
+/// (stock), `0` (never) and `auto` (hold the camera free for 1.5 s after mouse
+/// motion, then center smoothly), which its own F10 panel writes into this
+/// file. The editor models it as on/off, so `auto` reads as on; the raw value
+/// is kept in `extra` so a save does not silently turn `auto` into `1`.
+fn parse_vehicle_auto_center(input: &str) -> Option<bool> {
+    match input.trim().to_ascii_lowercase().as_str() {
+        "1" | "on" | "true" | "yes" | "stock" | "auto" | "delay" | "pc" => Some(true),
+        "0" | "off" | "false" | "no" | "never" => Some(false),
+        _ => None,
+    }
+}
+
 fn is_unbound(input: &str) -> bool {
     matches!(
         input.trim().to_ascii_lowercase().as_str(),
@@ -509,9 +522,16 @@ pub fn parse(text: &str) -> Result<Bindings> {
                 continue;
             }
             "vehicle_auto_center" => {
-                b.vehicle_auto_center = parse_flag(val).with_context(|| {
+                b.vehicle_auto_center = parse_vehicle_auto_center(val).with_context(|| {
                     format!("controls.ini line {line_no}: invalid vehicle_auto_center")
                 })?;
+                let lowered = val.trim().to_ascii_lowercase();
+                if matches!(lowered.as_str(), "auto" | "delay" | "pc") {
+                    b.extra
+                        .insert("vehicle_auto_center".to_owned(), lowered);
+                } else {
+                    b.extra.remove("vehicle_auto_center");
+                }
                 continue;
             }
             "keyboard_driving" => {
@@ -724,10 +744,15 @@ pub fn format_ini(b: &Bindings) -> String {
     out.push_str(&format!("lmb_melee = {}\n\n", u8::from(b.lmb_melee)));
 
     out.push_str("# Vehicle camera and keyboard driving\n");
-    out.push_str(&format!(
-        "vehicle_auto_center = {}\n",
-        u8::from(b.vehicle_auto_center)
-    ));
+    let vac_off;
+    let vac_text = match b.extra.get("vehicle_auto_center") {
+        Some(v) if matches!(v.as_str(), "auto" | "delay" | "pc") => v.as_str(),
+        _ => {
+            vac_off = u8::from(b.vehicle_auto_center).to_string();
+            &vac_off
+        }
+    };
+    out.push_str(&format!("vehicle_auto_center = {vac_text}\n"));
     out.push_str(&format!(
         "keyboard_driving = {}\n\n",
         u8::from(b.keyboard_driving)
@@ -755,6 +780,10 @@ pub fn format_ini(b: &Bindings) -> String {
     }
 
     for (key, value) in &b.extra {
+        // Already written above in its three-way form.
+        if key == "vehicle_auto_center" {
+            continue;
+        }
         out.push_str(&format!("{key} = {value}\n"));
     }
     out
@@ -783,7 +812,22 @@ pub fn load(path: &Path) -> Result<BindingsPayload> {
 /// this editor has not seen yet. Reading it back is what keeps them, instead of
 /// showing the defaults and overwriting them on the next click.
 pub fn load_with_mirrors(path: &Path, mirrors: &[PathBuf]) -> Result<BindingsPayload> {
-    let payload = load(path)?;
+    // A canonical file this editor cannot read (written by the in-game F10
+    // panel, or edited by hand) must not dead-end the panel while a mirror
+    // still parses: fall back to the mirrors and only surface the error when
+    // nothing readable is left.
+    let mut canonical_error = None;
+    let payload = match load(path) {
+        Ok(payload) => payload,
+        Err(error) => {
+            canonical_error = Some(error);
+            BindingsPayload {
+                path: path.to_owned(),
+                exists: false,
+                bindings: Bindings::default(),
+            }
+        }
+    };
     if payload.exists {
         return Ok(payload);
     }
@@ -801,7 +845,10 @@ pub fn load_with_mirrors(path: &Path, mirrors: &[PathBuf]) -> Result<BindingsPay
             });
         }
     }
-    Ok(payload)
+    match canonical_error {
+        Some(error) => Err(error),
+        None => Ok(payload),
+    }
 }
 
 /// The edited file, then the same text at every `mirror` path that already
@@ -1058,5 +1105,20 @@ left_stick_drag = MOUSE4
             resolve_path(Path::new("D:/mine.ini"), exe, Path::new("C:/base")),
             Path::new("D:/mine.ini")
         );
+    }
+
+    #[test]
+    fn the_engines_auto_vehicle_mode_parses_and_survives_a_round_trip() {
+        // The in-game F10 panel writes `vehicle_auto_center = auto`; the editor
+        // used to reject the whole file over that one line.
+        let b = parse("vehicle_auto_center = auto\n").unwrap();
+        assert!(b.vehicle_auto_center);
+        let text = format_ini(&b);
+        assert!(text.contains("vehicle_auto_center = auto"), "{text}");
+        assert!(parse(&text).unwrap().vehicle_auto_center);
+        let off = parse("vehicle_auto_center = 0\n").unwrap();
+        assert!(!off.vehicle_auto_center);
+        assert!(format_ini(&off).contains("vehicle_auto_center = 0"));
+        assert!(parse("vehicle_auto_center = banana\n").is_err());
     }
 }
