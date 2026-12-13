@@ -10,7 +10,7 @@ use serde::Serialize;
 #[allow(dead_code)]
 #[path = "title_settings.rs"]
 mod title;
-pub use title::{Page, SETTINGS};
+pub use title::{nearest_supported_resolution, Page, SETTINGS};
 
 pub type Values = BTreeMap<String, String>;
 pub const DEFAULT: &str = "default";

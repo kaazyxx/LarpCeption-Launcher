@@ -222,6 +222,33 @@ const fn untested(
 /// presentation decides on this host (adapter and output, the other
 /// resolutions, refresh rate, the window, triple buffering) and the HDR
 /// fields (the layer's swap chain is not an HDR one).
+/// The supported output size closest to a monitor mode, by pixel count.
+/// The title presents only the sizes in its fixed list, so any other mode
+/// (1920x1200, 1366x768, 2560x1080...) is not a value the launch config can
+/// hold; the nearest supported size is what a recommendation may offer.
+pub fn nearest_supported_resolution(width: u32, height: u32) -> &'static str {
+    if width == 0 || height == 0 {
+        return "2560x1440";
+    }
+    let target = (width as f64).ln() + (height as f64).ln();
+    let mut best = "2560x1440";
+    let mut best_diff = f64::INFINITY;
+    for setting in SETTINGS.iter().filter(|def| def.key == "resolution") {
+        for choice in setting.choices {
+            let Some((w, h)) = choice.text.split_once('x') else { continue };
+            let (Ok(w), Ok(h)) = (w.parse::<f64>(), h.parse::<f64>()) else {
+                continue;
+            };
+            let diff = ((w.ln() + h.ln()) - target).abs();
+            if diff < best_diff {
+                best_diff = diff;
+                best = choice.text;
+            }
+        }
+    }
+    best
+}
+
 pub const SETTINGS: &[Setting] = &[
     Setting {
         key: "language",

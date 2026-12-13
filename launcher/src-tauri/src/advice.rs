@@ -200,11 +200,16 @@ fn article_for(label: &str) -> &'static str {
 /// values in effect now (settings.ini keys plus `launch.<field>` entries).
 pub fn recommend(current: &BTreeMap<String, String>) -> Recommendation {
     let p = profile();
-    let native = if p.width == 0 {
+    let native_raw = if p.width == 0 {
         "2560x1440".to_owned()
     } else {
         format!("{}x{}", p.width, p.height)
     };
+    // The title only presents its fixed list of sizes, so a raw monitor mode
+    // outside it cannot be saved as the launch resolution at all. Offer the
+    // nearest supported size; the message still names the real panel mode.
+    let native = crate::settings::nearest_supported_resolution(p.width, p.height)
+        .to_owned();
     let mut items = Vec::new();
     let mut score: i32 = 100;
 
@@ -220,7 +225,7 @@ pub fn recommend(current: &BTreeMap<String, String>) -> Recommendation {
             if p.width == 0 {
                 "Your monitor's current mode could not be read.".to_owned()
             } else {
-                format!("Your monitor runs {} at {} Hz; the game should match it.", native, p.refresh.max(60))
+                format!("Your monitor runs {} at {} Hz; the game should match it.", native_raw, p.refresh.max(60))
             },
             Confidence::High,
             90,

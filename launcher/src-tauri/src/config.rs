@@ -359,6 +359,41 @@ impl Config {
                     config.launch.rt = "hardware".into();
                     dirty = true;
                 }
+                // A resolution outside the title's fixed list (an old
+                // recommendation took the monitor's raw mode: 1920x1200,
+                // 1366x768...) makes every later save fail validation, so
+                // the launcher looks broken before anyone touched a setting.
+                // Fold the separator variants the game writes (`1920\u{d7}1080`)
+                // onto the canonical form and snap the rest to the nearest
+                // supported size.
+                if config.launch.resolution != DEFAULT {
+                    let normalized = config
+                        .launch
+                        .resolution
+                        .trim()
+                        .replace('\u{d7}', "x")
+                        .replace('X', "x");
+                    let supported = SETTINGS.iter().any(|def| {
+                        def.key == "resolution"
+                            && def
+                                .choices
+                                .iter()
+                                .any(|choice| choice.text == normalized)
+                    });
+                    if !supported {
+                        let snapped = normalized.split_once('x').and_then(|(w, h)| {
+                            Some(crate::settings::nearest_supported_resolution(
+                                w.trim().parse().ok()?,
+                                h.trim().parse().ok()?,
+                            ))
+                        });
+                        config.launch.resolution = snapped.unwrap_or(DEFAULT).to_owned();
+                        dirty = true;
+                    } else if normalized != config.launch.resolution {
+                        config.launch.resolution = normalized;
+                        dirty = true;
+                    }
+                }
                 // `auto` hands the engine to whichever device moved last: any
                 // pad press mutes the keyboard mapping for 300 ms, and a pad
                 // that reports a held button (a drifting stick, a mod menu
@@ -766,6 +801,31 @@ mod tests {
         assert_eq!(launch.prompts, "auto");
         assert_eq!(launch.ds_trigger_rumble, "vibration");
         assert!(launch.ds_triggers);
+    }
+
+    #[test]
+    fn an_unsupported_saved_resolution_is_snapped_to_a_supported_one() {
+        // A raw monitor mode an old recommendation stored (1920x1200) used to
+        // make every save fail with "Choose a supported resolution".
+        let dir = tempfile::tempdir().unwrap();
+        fs::write(
+            dir.path().join("launcher-config.json"),
+            r#"{"launch": {"console": "series-x", "resolution": "1920x1200"}}"#,
+        )
+        .unwrap();
+        let loaded = Config::load(dir.path()).unwrap();
+        assert_eq!(loaded.launch.resolution, "1920x1080");
+        assert!(loaded.validate().is_ok());
+
+        let dir = tempfile::tempdir().unwrap();
+        fs::write(
+            dir.path().join("launcher-config.json"),
+            "{\"launch\": {\"console\": \"series-x\", \"resolution\": \"1366\u{d7}768\"}}",
+        )
+        .unwrap();
+        let loaded = Config::load(dir.path()).unwrap();
+        assert_eq!(loaded.launch.resolution, "1280x720");
+        assert!(loaded.validate().is_ok());
     }
 
     #[test]
