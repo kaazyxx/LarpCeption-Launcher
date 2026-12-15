@@ -186,16 +186,15 @@ fn item(
 
 /// The texture detail a card's memory holds at `pixels` of output.
 ///
-/// A 12 to 15 GB card on Series X used to fill up (an RTX 5070 at 1440p sat
-/// at 10.2 of 10.5 GB and crashed): the launch now lowers the streaming
-/// budget for that band instead (`process::auto_stream_budget_mb`), which
-/// keeps full textures, so only cards under 9 GB at 1440p and above, and any
-/// card under 7 GB, are advised coarser textures.
-fn texture_detail_for(vram_gb: f64, pixels: u32, _console: &str) -> &'static str {
+/// Series X at 1440p and above fills a 12 GB card: a run on an RTX 5070 at
+/// 2560x1440 with ray tracing and frame generation sat at 10.2 GB of a
+/// 10.5 GB budget for minutes and then crashed. One level down takes about
+/// three quarters off the nearest textures and leaves that margin.
+fn texture_detail_for(vram_gb: f64, pixels: u32, console: &str) -> &'static str {
     let big_output = pixels >= 2560 * 1440;
     if vram_gb < 7.0 {
         "2 levels down"
-    } else if big_output && vram_gb < 9.0 {
+    } else if big_output && (vram_gb < 9.0 || (vram_gb < 13.0 && console != "series-s")) {
         "1 level down"
     } else {
         "default"
@@ -467,11 +466,11 @@ mod tests {
     use super::*;
 
     #[test]
-    fn texture_advice_by_card_memory() {
+    fn a_12_gb_card_at_1440p_series_x_keeps_a_memory_margin() {
         let qhd = 2560 * 1440;
         let fhd = 1920 * 1080;
-        assert_eq!(texture_detail_for(11.9, qhd, "series-x"), "default", "the streaming budget makes the room");
-        assert_eq!(texture_detail_for(11.9, qhd, ""), "default");
+        assert_eq!(texture_detail_for(11.9, qhd, "series-x"), "1 level down");
+        assert_eq!(texture_detail_for(11.9, qhd, ""), "1 level down", "unset console is Series X");
         assert_eq!(texture_detail_for(11.9, qhd, "series-s"), "default");
         assert_eq!(texture_detail_for(11.9, fhd, "series-x"), "default");
         assert_eq!(texture_detail_for(16.0, qhd, "series-x"), "default");

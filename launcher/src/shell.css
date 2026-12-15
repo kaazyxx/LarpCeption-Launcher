@@ -166,7 +166,7 @@ select:disabled {
   font-style: italic;
   font-weight: 900;
   font-stretch: 118%;
-  font-size: 30px;
+  font-size: 20.5px;
   line-height: 0.86;
   letter-spacing: -0.02em;
   text-transform: uppercase;
@@ -1435,6 +1435,10 @@ select:disabled {
  * ------------------------------------------------------------------------ */
 
 @media (max-width: 980px) {
+  .wordmark-name {
+    font-size: 17.5px;
+  }
+
   :root {
     --rail-width: 186px;
   }
@@ -1762,4 +1766,111 @@ select:disabled {
 
 .ov-card .segmented {
   align-self: flex-start;
+}
+
+/* The logo beside the Play page's title (banner.ts). */
+.head-art {
+  display: none;
+}
+
+.is-play .page-head {
+  position: relative;
+  min-height: 84px;
+  padding-right: 124px;
+}
+
+.is-play .head-art {
+  position: absolute;
+  top: 0;
+  right: 0;
+  display: block;
+  width: 101px;
+  height: 84px;
+}
+
+/* First-run guide */
+.onboarding-card {
+  max-width: none;
+}
+
+.guide-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.guide-head strong {
+  font-size: 17px;
+  font-weight: 800;
+  color: var(--fg);
+}
+
+.guide-head span,
+.guide-hint {
+  font-size: 13px;
+  color: var(--fg-muted);
+}
+
+#guide .step-copy small {
+  font-family: var(--font-sans);
+  font-size: 13px;
+  color: var(--fg-muted);
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+#guide .step-copy small.bad {
+  color: var(--danger);
+}
+
+.guide-progress {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.guide-progress-text {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 13px;
+  color: var(--fg-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.guide-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 16px;
+}
+
+.guide-main {
+  height: 42px;
+  padding: 0 20px;
+}
+
+.guide-back {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 14px;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+  font-size: 13.5px;
+  font-weight: 600;
+}
+
+/* Shader preparation: the message says what to do, so it shows whole. */
+.shader-drawer-title {
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
+.shader-drawer-msg {
+  flex: 1 1 100%;
+  white-space: normal;
+  overflow: visible;
 }

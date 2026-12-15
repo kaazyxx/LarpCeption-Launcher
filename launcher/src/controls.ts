@@ -290,7 +290,7 @@ export const launchFields: LaunchFieldMeta[] = [
   {
     key: 'streamBudget',
     label: 'Stream Budget',
-    description: 'Caps texture and geometry streaming memory requested by the title. Empty: the game\'s own, except 5000 MB for a 12 to 15 GB card on Series X, which the full pool fills. Series S never goes under 3977 MB (lower crashes the title).',
+    description: 'Caps texture and geometry streaming memory requested by the title. Empty: the game\'s own. Series S never goes under 3977 MB (lower crashes the title).',
     control: 'integer',
     min: 1,
     placeholder: 'Default',

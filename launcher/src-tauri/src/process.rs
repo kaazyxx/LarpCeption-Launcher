@@ -278,6 +278,7 @@ const MANAGED_LARP_ENV_KEYS: &[&str] = &[
     "LARP_LOG",
     "LARP_GAME_DIR",
     "LARP_CACHE_DIR",
+    "LARP_PRELOAD",
     "LARP_SHADER_REPLACE",
     "LARP_DATA_DIR",
     "LARP_DLSS_PATH",
@@ -389,27 +390,12 @@ const MIN_STREAM_BUDGET_SERIES_S_MB: u64 = 3977;
 /// goes to 3000 MB for 12 GB cards. Nothing under 2000 MB is passed.
 const MIN_STREAM_BUDGET_SERIES_X_MB: u64 = 2000;
 
-/// The streaming budget a launch uses when the user set none: the engine
-/// lowers it by itself only on cards under 10 GB, so a 12 to 15 GB card on
-/// Series X streams the console's whole 6236 MB pool, which put an RTX 5070
-/// at 10.2 GB of a 10.5 GB budget until the game crashed. 5000 MB is the
-/// value Kelvaroq documents for that band (it measures Series X at 9.3 to
-/// 9.6 GB, 10 GB at the peak), between the title's 6236 and the 3000 MB
-/// LarpCeption's guide gives. Other cards and Series S keep the engine's own.
-pub fn auto_stream_budget_mb(console: &str, vram_bytes: Option<u64>) -> Option<u64> {
-    let gb = vram_bytes? as f64 / (1u64 << 30) as f64;
-    (console == "series-x" && (11.0..15.5).contains(&gb)).then_some(5000)
-}
-
-/// The streaming budget passed at launch: the user's, if the title can take
-/// it on that console, else [`auto_stream_budget_mb`].
-pub fn launch_stream_budget_mb(console: &str, saved: Option<u64>, vram_bytes: Option<u64>) -> Option<u64> {
+/// The streaming budget passed at launch: the one the user set, if the title
+/// can take it on that console. With none set, none is passed and the game and
+/// the engine keep their own (the engine lowers it on cards under 10 GB).
+pub fn launch_stream_budget_mb(console: &str, saved: Option<u64>) -> Option<u64> {
     let floor = if console == "series-s" { MIN_STREAM_BUDGET_SERIES_S_MB } else { MIN_STREAM_BUDGET_SERIES_X_MB };
-    match saved {
-        Some(mb) if mb >= floor => Some(mb),
-        Some(_) => None,
-        None => auto_stream_budget_mb(console, vram_bytes),
-    }
+    saved.filter(|mb| *mb >= floor)
 }
 
 /// Why frame generation, asked for in `settings`, can never start, or `None`.
@@ -641,6 +627,44 @@ fn native_pads_folder() -> PathBuf {
     dir
 }
 
+const FIRST_GAME_PREPARES: &str = "Nothing to prepare yet: the first game does it. Click Play and wait for the counter at the top of the game window to fill up; the keys and the controller only answer after that.";
+
+/// Whether earlier games left the list of pipelines a preparation makes.
+fn has_pipeline_list(cache_dir: &Path) -> bool {
+    let dir = std::env::var_os("LARP_PIPELINE_CACHE_DIR")
+        .filter(|dir| !dir.is_empty())
+        .map_or_else(|| cache_dir.join("pipelines"), PathBuf::from);
+    fs::metadata(dir.join("created-pipelines.bin")).is_ok_and(|file| file.len() > 0)
+}
+
+/// Whether the engine at `larp_exe` reads `LARP_PRELOAD`. Without it the
+/// preparation would be an ordinary game that never leaves.
+fn engine_can_preload(larp_exe: &Path) -> bool {
+    fs::read(larp_exe).is_ok_and(|bytes| contains_env_name(&bytes, "LARP_PRELOAD"))
+}
+
+/// The number after `name=` in an engine log line.
+fn field(text: &str, name: &str) -> Option<u64> {
+    let at = text.find(&format!(" {name}="))? + name.len() + 2;
+    let digits: String = text[at..].chars().take_while(char::is_ascii_digit).collect();
+    digits.parse().ok()
+}
+
+/// What an engine line says of a preparation: its text for the launcher, and
+/// whether it is the result (kept as the final message). The engine counts
+/// the pipelines in its own window only, so there is no percentage to show.
+fn preparation(text: &str) -> Option<(String, bool)> {
+    if text.contains("those of the title's creations in earlier runs are queued") {
+        let count = field(text, "queued")?;
+        return Some((format!("Making {count} pipelines. The counter is at the top of the game window, which closes by itself."), false));
+    }
+    if text.contains("every queued one is made") {
+        let (made, new) = (field(text, "made")?, field(text, "created_without_blob")?);
+        return Some((format!("Shaders ready: {made} pipelines checked, {new} of them new."), true));
+    }
+    None
+}
+
 fn prepare_command(config: &Config, root: &Path, kind: Kind) -> Result<Command> {
     let paths = &config.paths;
     ensure!(
@@ -697,7 +721,16 @@ fn prepare_command(config: &Config, root: &Path, kind: Kind) -> Result<Command> 
     };
     child.env("LARP_SHADER_REPLACE", dir);
     if kind == Kind::Shaders {
-        return Ok(child);
+        ensure!(has_pipeline_list(&paths.cache_dir), FIRST_GAME_PREPARES);
+        ensure!(
+            engine_can_preload(&paths.larp_exe),
+            "This LarpCeption version cannot prepare the shaders ahead. Just click Play: the game prepares them itself when it starts."
+        );
+        // The engine's own preparation: the game starts, every pipeline the
+        // earlier games listed is made and kept in the cache, and it leaves
+        // before any input. (`translate --pipelines`, used before, only
+        // checks the translator: nothing of it reaches the game's cache.)
+        child.env("LARP_PRELOAD", "1");
     }
 
     config::validate_path("bindings", &paths.bindings)?;
@@ -911,11 +944,7 @@ fn prepare_command(config: &Config, root: &Path, kind: Kind) -> Result<Command> 
     for (flag, value) in [
         (
             "--stream-budget",
-            launch_stream_budget_mb(
-                &launch.console,
-                launch.stream_budget,
-                crate::hardware::detect().vram_bytes.map(|b| b as u64),
-            ),
+            launch_stream_budget_mb(&launch.console, launch.stream_budget),
         ),
         ("--card-budget", launch.card_budget.or(Some(OFFICIAL_CARD_BUDGET_MB))),
     ] {
@@ -928,24 +957,6 @@ fn prepare_command(config: &Config, root: &Path, kind: Kind) -> Result<Command> 
         child.arg("-skipToIIS");
     }
     Ok(child)
-}
-
-fn progress(text: &str) -> Option<(u64, u64)> {
-    let text = text.trim();
-    if let Some(rest) = text.strip_prefix("PROGRESS ") {
-        let (done, total) = rest.split_whitespace().next()?.split_once('/')?;
-        let (done, total): (u64, u64) = (done.parse().ok()?, total.parse().ok()?);
-        return (total > 0).then_some((done.min(total), total));
-    }
-    if let Some(rest) = text.strip_prefix("programs ") {
-        let (done, total) = rest.trim().split_once(" translated of ")?;
-        let (done, total): (u64, u64) = (
-            done.parse().ok()?,
-            total.split_whitespace().next()?.parse().ok()?,
-        );
-        return (total > 0).then_some((done.min(total), total));
-    }
-    None
 }
 
 fn read_lines(stream: impl Read, source: &'static str, output: mpsc::Sender<Line>) {
@@ -976,8 +987,8 @@ fn read_lines(stream: impl Read, source: &'static str, output: mpsc::Sender<Line
 
 struct RunReport {
     exit: ExitStatus,
-    unknown_prepare: bool,
-    compatibility_mode: bool,
+    /// What a shader preparation ended with ([`preparation`]).
+    prepared: Option<String>,
     /// The first Rust panic LarpCeption printed (`panicked at <file>:<line>`), if any.
     panic: Option<String>,
     /// LarpCeption's own crash report lines (`larp: unhandled exception …` and the
@@ -1107,8 +1118,8 @@ impl Runner {
                 }
             } else {
                 match result {
-                    Ok(report) if report.exit.success() && report.compatibility_mode => {
-                        "Shader translation finished in compatibility mode".into()
+                    Ok(report) if report.exit.success() && report.prepared.is_some() => {
+                        report.prepared.unwrap_or_default()
                     }
                     Ok(report) if report.exit.success() => format!("{} finished", kind.label()),
                     Ok(report) if kind == Kind::Profile && report.exit.code() == Some(3) => {
@@ -1150,12 +1161,6 @@ impl Runner {
             }
             Kind::Shaders => {
                 warn_foreign_shaders(config, root, output);
-                // LarpCeption has no `prepare-shaders`: `translate --pipelines` is
-                // its command that translates every shader and makes the pipelines.
-                first
-                    .arg("translate")
-                    .arg(&config.paths.game_dir)
-                    .arg("--pipelines");
             }
             Kind::Profile => {
                 first.arg("nv-profile");
@@ -1184,24 +1189,6 @@ impl Runner {
             kind == Kind::Play && config.launch.auto_minimize,
             mod_menu.as_deref(),
         )?;
-        if kind == Kind::Shaders
-            && !report.exit.success()
-            && report.unknown_prepare
-            && !self.active.lock().unwrap().cancelled
-        {
-            output.status.done = None;
-            output.status.total = None;
-            output.message("Translating shaders in compatibility mode");
-            output.note("This LARP build uses translate --pipelines. Compatibility mode reports shader and pipeline results, and may leave the gameplay cache unchanged.");
-            let mut fallback = prepare_command(config, root, kind)?;
-            fallback
-                .arg("translate")
-                .arg(&config.paths.game_dir)
-                .arg("--pipelines");
-            let mut report = self.execute(fallback, output, false, None)?;
-            report.compatibility_mode = true;
-            return Ok(report);
-        }
         Ok(report)
     }
 
@@ -1244,14 +1231,14 @@ impl Runner {
             }
         } else if output.status.kind == Kind::Profile {
             output.message("Applying NVIDIA shader profile");
-        } else if !output.status.message.starts_with("Translating") {
+        } else {
             output.message("Preparing shaders");
         }
         let (send, receive) = mpsc::channel();
         let error_send = send.clone();
         thread::spawn(move || read_lines(stdout, "stdout", send));
         thread::spawn(move || read_lines(stderr, "stderr", error_send));
-        let mut unknown_prepare = false;
+        let mut prepared = None;
         let mut panic: Option<String> = None;
         let mut fault: Vec<String> = Vec::new();
         let mut exit = None;
@@ -1287,19 +1274,13 @@ impl Runner {
                 {
                     fault.push(line.text.trim().trim_start_matches("larp: ").to_owned());
                 }
-                unknown_prepare |= lower.contains("prepare-shaders")
-                    && (lower.contains("unrecognized subcommand")
-                        || lower.contains("unknown command")
-                        || lower.contains("unexpected argument")
-                        || lower.contains("unknown subcommand"));
-                if output.status.kind == Kind::Shaders {
-                    if let Some((done, total)) = progress(&line.text) {
-                        output.status.done = Some(done);
-                        output.status.total = Some(total);
-                        update = Some(line.text.clone());
-                    } else if lower.starts_with("containers ") || lower.starts_with("programs ") {
-                        update = Some(line.text.clone());
+                if output.status.kind == Kind::Shaders
+                    && let Some((message, last)) = preparation(&line.text)
+                {
+                    if last {
+                        prepared = Some(message.clone());
                     }
+                    update = Some(message);
                 }
             }
             if !lines.is_empty() {
@@ -1331,8 +1312,7 @@ impl Runner {
         self.active.lock().unwrap().child = None;
         Ok(RunReport {
             exit: exit.unwrap(),
-            unknown_prepare,
-            compatibility_mode: false,
+            prepared,
             panic,
             fault,
         })
@@ -1497,20 +1477,13 @@ mod tests {
     use super::*;
 
     #[test]
-    fn streaming_budget_follows_the_card_and_the_console() {
-        const GB: u64 = 1 << 30;
-        // 12 GB on Series X: the title's 6236 MB pool filled the card; 5000 MB by default.
-        assert_eq!(launch_stream_budget_mb("series-x", None, Some(12 * GB)), Some(5000));
-        assert_eq!(launch_stream_budget_mb("series-x", None, Some(12 * GB - (300 << 20))), Some(5000), "a 12 GB card reports a little less");
-        assert_eq!(launch_stream_budget_mb("series-x", None, Some(16 * GB)), None, "16 GB keeps the game's own");
-        assert_eq!(launch_stream_budget_mb("series-x", None, Some(8 * GB)), None, "under 10 GB the engine lowers it itself");
-        assert_eq!(launch_stream_budget_mb("series-s", None, Some(12 * GB)), None);
-        assert_eq!(launch_stream_budget_mb("series-x", None, None), None);
-        // A saved value wins where the title can take it.
-        assert_eq!(launch_stream_budget_mb("series-x", Some(3000), Some(12 * GB)), Some(3000));
-        assert_eq!(launch_stream_budget_mb("series-x", Some(1500), Some(12 * GB)), None);
-        assert_eq!(launch_stream_budget_mb("series-s", Some(3600), Some(8 * GB)), None, "the +0x2279daa crash");
-        assert_eq!(launch_stream_budget_mb("series-s", Some(4000), Some(8 * GB)), Some(4000));
+    fn only_a_streaming_budget_the_user_set_is_passed() {
+        assert_eq!(launch_stream_budget_mb("series-x", None), None);
+        assert_eq!(launch_stream_budget_mb("series-s", None), None);
+        assert_eq!(launch_stream_budget_mb("series-x", Some(3000)), Some(3000));
+        assert_eq!(launch_stream_budget_mb("series-x", Some(1500)), None);
+        assert_eq!(launch_stream_budget_mb("series-s", Some(3600)), None, "the +0x2279daa crash");
+        assert_eq!(launch_stream_budget_mb("series-s", Some(4000)), Some(4000));
     }
 
     #[test]
@@ -1701,14 +1674,28 @@ mod tests {
     }
 
     #[test]
-    fn shader_progress_accepts_both_cli_formats() {
-        assert_eq!(progress("PROGRESS 4/12 compiling"), Some((4, 12)));
+    fn a_preparation_is_followed_by_the_engines_own_lines() {
+        let queued = "2026-12-14T18:31:54.783294Z  INFO larp_gpu::pipeline::make: pipelines: those of the title's creations in earlier runs are queued listed=88873 queued=88873 quad_mask_variants=546 without_a_stored_shader=0 ms=1463";
+        let (message, last) = preparation(queued).unwrap();
+        assert!(message.starts_with("Making 88873 pipelines") && !last);
+        let made = "2026-12-14T18:38:57.858537Z  INFO larp_gpu::pipeline::make: pipelines: every queued one is made, the title gets its input made=89419 resident_graphics=549 loaded_with_blob=3224 skipped_with_blob=86188 created_without_blob=7";
         assert_eq!(
-            progress("programs     59 translated of 60 (600 IR instructions)"),
-            Some((59, 60))
+            preparation(made),
+            Some(("Shaders ready: 89419 pipelines checked, 7 of them new.".into(), true))
         );
-        assert_eq!(progress("PROGRESS 0/0"), None);
-        assert_eq!(progress("containers   10 (1 duplicates skipped)"), None);
+        assert_eq!(preparation("59.2 fps, 16.9 ms/frame"), None);
+    }
+
+    #[test]
+    fn a_preparation_needs_the_list_of_an_earlier_game() {
+        let cache = tempfile::tempdir().unwrap();
+        assert!(!has_pipeline_list(cache.path()));
+        let dir = cache.path().join("pipelines");
+        fs::create_dir_all(&dir).unwrap();
+        fs::write(dir.join("created-pipelines.bin"), b"").unwrap();
+        assert!(!has_pipeline_list(cache.path()), "an empty list");
+        fs::write(dir.join("created-pipelines.bin"), b"list").unwrap();
+        assert!(has_pipeline_list(cache.path()));
     }
 
     #[test]

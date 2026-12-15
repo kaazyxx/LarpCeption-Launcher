@@ -1,12 +1,13 @@
 {
   "name": "larp-launcher",
-  "version": "0.5.32",
+  "version": "0.5.33",
   "private": true,
   "type": "module",
   "scripts": {
     "dev": "vite --host 127.0.0.1 --port 1420 --strictPort",
     "build": "tsc --noEmit && vite build",
-    "tauri": "npx tauri"
+    "tauri": "npx tauri",
+    "setup": "node art/make-setup.mjs"
   },
   "dependencies": {
     "@tauri-apps/api": "^2",

@@ -29,6 +29,7 @@ import {
   type LaunchFieldMeta,
   type SegmentedOption,
 } from './controls'
+import { renderHeadArt } from './banner'
 import { LAUNCHER_LANGUAGES, setLanguage, t } from './i18n'
 import { localizeDocument, relocalizeDocument, translateText } from './localize'
 import {
@@ -72,7 +73,6 @@ import type {
   SaveSource,
   SetupCheck,
   SettingsTab,
-  ShaderStats,
   StoredLogLine,
   Tab,
   UpdateInfo,
@@ -219,8 +219,6 @@ const BINDING_NUMBER_RANGES: Record<BindingNumber, [number, number]> = {
 }
 
 let telemetry: LiveTelemetry = { startedAt: null, fps: null, frameMs: null }
-let shaderStats: ShaderStats = { translated: null, total: null, cached: null, pipelines: null }
-let shaderPipelineSum = 0
 
 /* ============================================================================
  * Utilities
@@ -707,8 +705,6 @@ function scheduleColorSave(): void {
 function resetLiveMetrics(kind: ProcessKind): void {
   telemetry = { startedAt: Date.now(), fps: null, frameMs: null }
   if (kind === 'shaders') {
-    shaderStats = { translated: null, total: null, cached: null, pipelines: null }
-    shaderPipelineSum = 0
   }
 }
 
@@ -727,46 +723,6 @@ function ingestLogMetrics(line: LogLine): void {
       updateTopbarLiveChip()
     }
   }
-
-  if (process?.active && process.kind === 'shaders') {
-    let changed = false
-    const prog = text.match(/PROGRESS\s+(\d+)\/(\d+)/i)
-    if (prog) {
-      shaderStats.translated = Number.parseInt(prog[1], 10)
-      shaderStats.total = Number.parseInt(prog[2], 10)
-      changed = true
-    }
-    const progs = text.match(/programs\s+(\d+)\s+translated\s+of\s+(\d+)/i)
-    if (progs) {
-      shaderStats.translated = Number.parseInt(progs[1], 10)
-      shaderStats.total = Number.parseInt(progs[2], 10)
-      changed = true
-    }
-    const cachedKv = text.match(/(?:cached|cache\s*hits?)[=:\s]+(\d+)/i)
-    if (cachedKv) {
-      shaderStats.cached = Number.parseInt(cachedKv[1], 10)
-      changed = true
-    } else {
-      const dups = text.match(/containers\s+\d+\s+\((\d+)\s+duplicates?\s+skipped\)/i)
-      if (dups) {
-        shaderStats.cached = Number.parseInt(dups[1], 10)
-        changed = true
-      }
-    }
-    const pipeKv = text.match(/pipelines[=:\s]+(\d+)/i)
-    if (pipeKv) {
-      shaderStats.pipelines = Number.parseInt(pipeKv[1], 10)
-      changed = true
-    } else {
-      const dxilPipe = text.match(/(\d+)\s+pipelines\b/i)
-      if (dxilPipe) {
-        shaderPipelineSum += Number.parseInt(dxilPipe[1], 10)
-        shaderStats.pipelines = shaderPipelineSum
-        changed = true
-      }
-    }
-    if (changed) updateShaderDrawer()
-  }
 }
 
 /* ============================================================================
@@ -778,16 +734,16 @@ function getPageTitleHtml(): string {
   if (tab !== 'Play') return esc(t(tab))
   if (process?.active && process.kind === 'play') return 'Playing <b>GTA VI</b>'
   if (process?.active && process.kind === 'shaders') return esc(t('Prepare Shaders'))
-  if (!ready) return 'Set up <b>LarpCeption</b>'
+  if (guideActive()) return `${esc(t('Set up'))} <b>LarpCeption</b>`
   return esc(t('Ready to play'))
 }
 
 function getTopbarSubtitle(): string {
   switch (tab) {
     case 'Play':
-      return ready
+      return !guideActive()
         ? `LarpCeption · Quick settings save automatically and apply when the game starts.`
-        : 'Two steps: point LarpCeption at the game and at larp.exe. Everything else is set up for you.'
+        : 'Four steps and you can play. The launcher does most of them for you.'
     case 'Setup':
       return 'Checks your PC for the usual causes of crashes and low FPS, and fixes them in one click.'
     case 'Settings':
@@ -854,7 +810,7 @@ function updatePaletteTrigger(): void {
 }
 
 function updateChrome(): void {
-  for (const btn of document.querySelectorAll<HTMLButtonElement>('[data-tab]')) {
+  for (const btn of document.querySelectorAll<HTMLButtonElement>('.nav-item[data-tab]')) {
     const selected = btn.dataset.tab === tab
     btn.setAttribute('aria-selected', String(selected))
     btn.tabIndex = selected ? 0 : -1
@@ -932,14 +888,15 @@ function updateChrome(): void {
         : process?.kind === 'play' ? t('Stop') : t('Cancel')
       : starting
         ? t('Starting…')
-        : t('Play')
-    quickLaunch.innerHTML = `${isRunning ? icons.stop : icons.play}<span>${esc(label)}</span>`
+        : ready ? t('Play') : t('Finish setup')
+    quickLaunch.innerHTML = `${isRunning ? icons.stop : ready ? icons.play : icons.arrowRight}<span>${esc(label)}</span>`
     quickLaunch.classList.toggle('is-running', isRunning)
-    quickLaunch.disabled = stopping || starting || runtimeBusy || updateInstalling || (!isRunning && !ready)
-    quickLaunch.title = !isRunning && !ready ? 'Finish setup on the Play page first' : ''
+    quickLaunch.disabled = stopping || starting || runtimeBusy || updateInstalling || guideInstalling
+    quickLaunch.title = !isRunning && !ready ? t('Finish setup on the Play page first') : ''
   }
 
   updateHeroButtons()
+  updateGuide()
   updateShaderDrawer()
   updateSyncPill()
   drawUpdateUi()
@@ -1182,96 +1139,209 @@ function updateShaderDrawer(): void {
   if (!show || !process) return
 
   const msgEl = el('shader-msg')
-  const pctEl = el('shader-pct')
-  const track = el('shader-track')
-  const fill = el('shader-fill')
-  const cTrans = el('shader-c-translated')
-  const cCached = el('shader-c-cached')
-  const cPipes = el('shader-c-pipelines')
   const cElapsed = el('shader-c-elapsed')
   const cancelBtn = el<HTMLButtonElement>('shader-cancel')
 
-  const done = process.done ?? shaderStats.translated
-  const total = process.total ?? shaderStats.total
-  const hasDeterminate = done != null && total != null && total > 0
-  const pct = hasDeterminate ? Math.min(100, Math.round((Math.min(done, total) / total) * 100)) : null
-
   if (msgEl) {
-    if (hasDeterminate) {
-      msgEl.textContent = `Translating shaders · ${done.toLocaleString()} / ${total.toLocaleString()}`
-    } else if (!process.message || /^preparing shaders$/i.test(process.message.trim()) || /^starting/i.test(process.message.trim())) {
-      msgEl.textContent = 'Scanning game shader archives (~1–2 min on first pass)…'
-    } else {
-      msgEl.textContent = process.message
-    }
+    const raw = process.message?.trim() ?? ''
+    msgEl.textContent =
+      !raw || /^(preparing shaders|starting)/i.test(raw)
+        ? 'Opening the game to prepare its shaders. Leave its window open, it closes by itself.'
+        : raw
   }
   if (cancelBtn) cancelBtn.disabled = stopping
 
-  if (pctEl) pctEl.textContent = pct != null ? `${pct}%` : '…'
-  if (track && fill) {
-    track.classList.toggle('indeterminate', !hasDeterminate)
-    fill.style.width = pct != null ? `${pct}%` : '34%'
-  }
-
-  if (cTrans) {
-    cTrans.textContent =
-      done != null && total != null ? `${done.toLocaleString()} / ${total.toLocaleString()}` : done != null ? done.toLocaleString() : '—'
-  }
-  if (cCached) cCached.textContent = shaderStats.cached != null ? shaderStats.cached.toLocaleString() : '—'
-  if (cPipes) cPipes.textContent = shaderStats.pipelines != null ? shaderStats.pipelines.toLocaleString() : '—'
   if (cElapsed) {
     cElapsed.textContent = telemetry.startedAt ? formatDuration(Date.now() - telemetry.startedAt) : '00:00'
   }
 }
 
-function renderFirstRunSetup(): string {
-  const step1Done = pathStates.gameDir.state === 'ok'
-  const step2Done = pathStates.larpExe.state === 'ok'
-  const extraIssue =
-    pathStates.dataDir.state !== 'ok'
-      ? `Data directory: ${pathStates.dataDir.detail}`
+/* First-run guide: shown on the Play page until LarpCeption can start, then
+ * until its components are in place or the player leaves it. */
+const GUIDE_KEY = 'larpception.guide'
+let guideStarted = false
+let guideInstalling = false
+let guideHtml = ''
+
+function guideRemember(active: boolean): void {
+  guideStarted = active
+  try {
+    if (active) localStorage.setItem(GUIDE_KEY, '1')
+    else localStorage.removeItem(GUIDE_KEY)
+  } catch {
+    // No storage: the guide still follows this session.
+  }
+}
+
+function guideActive(): boolean {
+  return !ready || guideStarted
+}
+
+type GuideState = { game: boolean; engine: boolean; missing: number; components: boolean; problems: number; pc: boolean }
+
+function guideState(): GuideState {
+  const engine = pathStates.larpExe.state === 'ok'
+  const missing = packages.filter(p => p.status === 'Missing').length
+  const problems = setupChecks.filter(c => c.status === 'bad' || c.status === 'warn').length
+  return {
+    game: pathStates.gameDir.state === 'ok',
+    engine,
+    missing,
+    components: engine && runtimesChecked && packages.length > 0 && missing === 0,
+    problems,
+    pc: engine && setupChecks.length > 0 && problems === 0,
+  }
+}
+
+function guideDone(g: GuideState): number {
+  return [g.game, g.engine, g.components, g.pc].filter(Boolean).length
+}
+
+function renderGuideProgress(): string {
+  const progress = updateInstalling ? updateProgress : runtimeBusy ? runtimeProgress : undefined
+  if (!progress && !guideInstalling) return ''
+  const total = progress?.total ?? 0
+  const pct = total > 0 ? Math.min(100, Math.round(((progress?.bytes ?? 0) / total) * 100)) : null
+  const size = pct != null ? `${formatBytes(progress!.bytes)} / ${formatBytes(total)} · ${pct} %` : ''
+  return `
+    <div class="guide-progress" role="status">
+      <div class="guide-progress-text"><span>${esc(translateText(progress?.message || 'Preparing…'))}</span><span>${esc(size)}</span></div>
+      <div class="update-banner-track${pct == null ? ' indeterminate' : ''}"><div class="update-banner-fill" style="width:${pct ?? 35}%"></div></div>
+    </div>`
+}
+
+function renderGuideInner(): string {
+  const g = guideState()
+  const busy = guideInstalling || updateInstalling || runtimeBusy
+  const installed = g.engine && g.components
+  const doneCount = guideDone(g)
+  const current = !g.game ? 1 : !g.engine ? 2 : !g.components ? 3 : 4
+  const off = busy ? ' disabled' : ''
+  const step = (n: number, done: boolean, title: string, text: string, bad: boolean, button: string): string => `
+    <li class="setup-step ${done ? 'done' : n === current ? 'now' : ''}"${n === current && !done ? ' aria-current="step"' : ''}>
+      <span class="step-num">${done ? icons.check : n}</span>
+      <div class="step-copy">
+        <strong>${esc(title)}</strong>
+        <small class="${bad ? 'bad' : ''}">${esc(text)}</small>
+      </div>
+      ${button}
+    </li>`
+
+  const gameBad = pathStates.gameDir.state === 'error'
+  const engineBad = pathStates.larpExe.state === 'error'
+  const folderIssue = !g.game || !g.engine
+    ? ''
+    : pathStates.dataDir.state !== 'ok'
+      ? `${t('Data Directory')}: ${pathStates.dataDir.detail}`
       : pathStates.cacheDir.state !== 'ok'
-        ? `Cache directory: ${pathStates.cacheDir.detail}`
+        ? `${t('Cache Directory')}: ${pathStates.cacheDir.detail}`
         : ''
 
+  const steps = [
+    step(
+      1, g.game, t('Choose your game folder'),
+      g.game ? config.paths.gameDir : gameBad ? translateText(pathStates.gameDir.detail) : t('The folder of your copy of the game, the one with game_scarlett_master.exe in it.'),
+      gameBad,
+      `<button type="button" class="btn sm${g.game ? '' : ' primary'}" data-pick="gameDir"${off}>${icons.folder}<span>${esc(g.game ? t('Change') : t('Choose Folder'))}</span></button>`,
+    ),
+    step(
+      2, g.engine, t('Install LarpCeption'),
+      g.engine ? config.paths.larpExe : engineBad ? translateText(pathStates.larpExe.detail) : t('It runs the game on your PC. The launcher picks the right version for your processor.'),
+      engineBad,
+      `<button type="button" class="btn sm ghost" data-pick="larpExe"${off}><span>${esc(g.engine ? t('Change') : t('I already have it'))}</span></button>`,
+    ),
+    step(
+      3, g.components, t('Install the components'),
+      g.components
+        ? t('DLSS, FSR, XeSS and Direct3D files are in place.')
+        : g.engine && g.missing
+          ? t('{0} to download: DLSS, FSR, XeSS, Direct3D. Each file is verified.', g.missing)
+          : t('DLSS, FSR, XeSS and Direct3D: the files that give you more FPS.'),
+      false,
+      g.engine ? `<button type="button" class="btn sm ghost" data-tab="Runtimes"><span>${esc(t('Details'))}</span></button>` : '',
+    ),
+    step(
+      4, g.pc, t('Check your PC'),
+      g.pc
+        ? t('Nothing to fix.')
+        : g.problems
+          ? t('{0} to look at to avoid crashes and low FPS. Recommended, not required.', g.problems)
+          : t('Finds the usual causes of crashes and low FPS, and fixes them in one click.'),
+      false,
+      `<button type="button" class="btn sm${installed && !g.pc ? ' primary' : ' ghost'}" data-tab="Setup"><span>${esc(g.pc ? t('Details') : t('Check and fix'))}</span></button>`,
+    ),
+  ].join('')
+
+  const main = installed && ready
+    ? `<button type="button" class="btn primary guide-main" data-action="guide-finish"${off}>${icons.check}<span>${esc(t('Finish'))}</span></button>
+       <span class="guide-hint">${esc(g.pc ? t('Everything is installed. You can play.') : t('Everything is installed. Step 4 is optional.'))}</span>`
+    : `<button type="button" class="btn primary guide-main" data-action="guide-install"${busy || !g.game || installed ? ' disabled' : ''}>${icons.download}<span>${esc(busy ? t('Installing…') : t('Install everything for me'))}</span></button>
+       <span class="guide-hint">${esc(
+         !g.game
+           ? t('Start with step 1: choose your game folder.')
+           : busy
+             ? t('You can leave this window open, it continues by itself.')
+             : t('Does steps 2 and 3 by itself, from the official releases.'),
+       )}</span>
+       ${ready && !busy ? `<button type="button" class="link-btn" data-action="guide-finish">${esc(t('Skip'))}</button>` : ''}`
+
   return `
-    <section class="onboarding-card" aria-label="First-time setup">
-      <ol class="setup-steps">
-        <li class="setup-step ${step1Done ? 'done' : 'now'}">
-          <span class="step-num">${step1Done ? icons.check : '1'}</span>
-          <div class="step-copy">
-            <strong>Choose your game folder</strong>
-            <small class="${pathStates.gameDir.state === 'error' ? 'bad' : ''}">${esc(
-              step1Done ? config.paths.gameDir : pathStates.gameDir.state === 'error' ? pathStates.gameDir.detail : 'Folder containing game_scarlett_master.exe',
-            )}</small>
-          </div>
-          <button type="button" class="btn ${step1Done ? 'sm' : 'primary sm'}" data-pick="gameDir">
-            ${icons.folder}<span>${step1Done ? 'Change' : 'Choose Folder'}</span>
-          </button>
-        </li>
-        <li class="setup-step ${step2Done ? 'done' : step1Done ? 'now' : ''}">
-          <span class="step-num">${step2Done ? icons.check : '2'}</span>
-          <div class="step-copy">
-            <strong>Locate larp.exe</strong>
-            <small class="${pathStates.larpExe.state === 'error' ? 'bad' : ''}">${esc(
-              step2Done ? config.paths.larpExe : pathStates.larpExe.state === 'error' ? pathStates.larpExe.detail : 'Found automatically when placed beside the launcher',
-            )}</small>
-          </div>
-          <button type="button" class="btn ${step2Done ? 'sm' : step1Done ? 'primary sm' : 'sm'}" data-pick="larpExe">
-            ${icons.folder}<span>${step2Done ? 'Change' : 'Browse'}</span>
-          </button>
-        </li>
-      </ol>
-      ${
-        extraIssue
-          ? `<div class="setup-extra-issue">
-              <span class="dot warn"></span>
-              <span>${esc(extraIssue)}</span>
-              <button type="button" class="link-btn" data-jump-settings="game">Fix in Game &amp; Paths</button>
-            </div>`
-          : ''
-      }
-    </section>`
+    <div class="guide-head">
+      <strong>${esc(t('Getting started'))}</strong>
+      <span>${doneCount} / 4</span>
+    </div>
+    ${renderGuideProgress()}
+    <ol class="setup-steps">${steps}</ol>
+    ${folderIssue ? `<div class="setup-extra-issue"><span class="dot warn"></span><span>${esc(folderIssue)}</span><button type="button" class="link-btn" data-jump-settings="game">${esc(t('Fix in Game & Paths'))}</button></div>` : ''}
+    <div class="guide-foot">${main}</div>`
+}
+
+function renderFirstRunSetup(): string {
+  guideHtml = renderGuideInner()
+  return `<section class="onboarding-card" id="guide" aria-label="${esc(t('Getting started'))}">${guideHtml}</section>`
+}
+
+/** On the pages the guide opens, the way back to it. */
+function renderGuideBack(): string {
+  if (!guideActive()) return ''
+  return `<div class="guide-back"><span>${esc(`${t('Getting started')} · ${guideDone(guideState())} / 4`)}</span><button type="button" class="btn sm" data-tab="Play"><span>${esc(t('Back to the guide'))}</span></button></div>`
+}
+
+function updateGuide(): void {
+  const host = el('guide')
+  if (!host) return
+  const next = renderGuideInner()
+  if (next === guideHtml) return
+  guideHtml = next
+  host.innerHTML = next
+}
+
+/** Steps 2 and 3 in one go: LarpCeption, then the components beside it. */
+async function guideInstall(): Promise<void> {
+  if (guideInstalling || updateInstalling || runtimeBusy || isBusyProcess()) return
+  guideInstalling = true
+  updateGuide()
+  try {
+    if (pathStates.larpExe.state !== 'ok') {
+      await installUpdate()
+      await refreshReady()
+    }
+    if (pathStates.larpExe.state !== 'ok') return
+    await refreshRuntimes(false)
+    if (packages.some(p => p.status === 'Missing')) await runRuntimeAction('all')
+    await refreshSetup()
+  } finally {
+    guideInstalling = false
+    updateChrome()
+  }
+}
+
+function guideFinish(): void {
+  guideRemember(false)
+  renderPane()
+  setNotice(
+    t('All set. Your first start is long: the game prepares its shaders. Wait for the counter at the top of its window to fill up; the keys and the controller only answer after that.'),
+  )
 }
 
 function renderMfgBannerOnPlay(): string {
@@ -1676,14 +1746,7 @@ function renderPlayOverviewInner(): string {
       </div>`
   }
 
-  // Same rule as Rust's `process::auto_stream_budget_mb`.
-  const cardGb = (hardware?.vramBytes ?? 0) / 2 ** 30
-  const autoStream = !config.launch.streamBudget && config.launch.console === 'series-x' && cardGb >= 11 && cardGb < 15.5
-  const streamLine = config.launch.streamBudget
-    ? t('Streaming budget: {0} MB (yours).', config.launch.streamBudget)
-    : autoStream
-      ? t('Streaming budget: 5000 MB for this 12 GB card instead of the game’s 6236, so it no longer fills up.')
-      : ''
+  const streamLine = config.launch.streamBudget ? t('Streaming budget: {0} MB (yours).', config.launch.streamBudget) : ''
   vramCard = vramCard.replace(/<\/div>\s*$/, streamLine ? `<span class="ov-sub">${esc(streamLine)}</span></div>` : '</div>')
 
   const up = settingValue('upscaler')
@@ -1732,11 +1795,10 @@ function updatePlayOverview(): void {
 }
 
 function renderPlay(): string {
-  if (!ready) {
+  if (guideActive()) {
     return `
       <div class="play-stack">
         ${renderFirstRunSetup()}
-        <footer class="facts-bar" id="play-facts">${renderFactsBarInner()}</footer>
       </div>`
   }
 
@@ -1764,17 +1826,13 @@ function renderPlay(): string {
               <span class="shader-drawer-msg" id="shader-msg">Starting…</span>
             </div>
             <div class="shader-drawer-right">
-              <span class="shader-pct" id="shader-pct">…</span>
               <button type="button" class="btn sm" id="shader-cancel" data-action="stop-process">Cancel</button>
             </div>
           </div>
           <div class="progress-track indeterminate" id="shader-track" role="progressbar" aria-label="Shader preparation progress">
-            <div class="progress-fill" id="shader-fill"></div>
+            <div class="progress-fill" style="width:34%"></div>
           </div>
           <dl class="shader-counters">
-            <div class="shader-counter"><dt>Translated</dt><dd id="shader-c-translated">—</dd></div>
-            <div class="shader-counter"><dt>Cached</dt><dd id="shader-c-cached">—</dd></div>
-            <div class="shader-counter"><dt>Pipelines</dt><dd id="shader-c-pipelines">—</dd></div>
             <div class="shader-counter"><dt>Elapsed</dt><dd id="shader-c-elapsed">00:00</dd></div>
           </dl>
         </div>
@@ -3407,6 +3465,7 @@ function renderRuntimes(): string {
 
   return `
     <div class="runtimes-stack">
+      ${renderGuideBack()}
       <section class="runtimes-header-bar">
         <div class="runtimes-summary">
           <div class="runtimes-summary-top">
@@ -3763,6 +3822,7 @@ function renderPane(): void {
   if (!canvas || !pane) return
 
   canvas.classList.toggle('is-console', tab === 'Console')
+  canvas.classList.toggle('is-play', tab === 'Play')
   pane.setAttribute('aria-labelledby', 'tab-' + tab)
 
   switch (tab) {
@@ -3846,7 +3906,10 @@ async function refreshReady(): Promise<void> {
   })
 
   ready = requiredKeys.every(k => pathStates[k].state === 'ok')
-  if (tab === 'Play' && (wasReady !== ready || !ready)) {
+  // A first setup (a path never set, not one that went missing) keeps the
+  // guide on screen until Finish, past the moment the game could start.
+  if (!guideStarted && (['gameDir', 'larpExe'] as const).some(k => pathStates[k].state === 'missing')) guideRemember(true)
+  if (tab === 'Play' && wasReady !== ready) {
     renderPane()
   } else if (tab === 'Play') {
     updateFactsBar()
@@ -4095,7 +4158,7 @@ async function runRuntimeAction(act: string, id?: string): Promise<void> {
     runtimesChecked = true
     setNotice(act === 'import' ? 'Verified and imported runtime files.' : 'Runtime installation complete.')
   } catch (error) {
-    setNotice(error, true)
+    setNotice(downloadError(error), true)
     await refreshRuntimes(false)
   } finally {
     runtimeBusy = false
@@ -4434,6 +4497,7 @@ async function refreshSetup(): Promise<void> {
 }
 
 function updateSetupBadge(): void {
+  updateGuide()
   const badge = el('nav-badge-setup')
   if (!badge) return
   const problems = setupChecks.filter(c => c.status === 'bad' || c.status === 'warn').length
@@ -4727,6 +4791,7 @@ function renderSetup(): string {  const problems = setupChecks.filter(c => c.sta
     : `<div class="empty-state">${setupLoading ? 'Checking your PC…' : 'Press Recheck to check your PC.'}</div>`
   return `
     <div class="runtimes-stack">
+      ${renderGuideBack()}
       <section class="runtimes-header-bar">
         <div class="runtimes-summary">
           <div class="runtimes-summary-top">
@@ -4775,6 +4840,12 @@ async function runAction(name: string, triggerBtn?: HTMLButtonElement): Promise<
     case 'dismiss-notice':
       setNotice()
       break
+    case 'guide-install':
+      await guideInstall()
+      break
+    case 'guide-finish':
+      guideFinish()
+      break
     case 'notice-open-setup':
       selectTab('Setup')
       break
@@ -4807,7 +4878,10 @@ async function runAction(name: string, triggerBtn?: HTMLButtonElement): Promise<
     case 'hero-play':
     case 'topbar-launch':
       if (process?.active) await stopProcess()
-      else await launchProcess('play')
+      else if (!ready) {
+        selectTab('Play')
+        document.querySelector<HTMLElement>('#guide .btn.primary:not(:disabled)')?.focus()
+      } else await launchProcess('play')
       break
     case 'stop-process':
       await stopProcess()
@@ -5064,7 +5138,7 @@ function drawUpdateUi(): void {
   const launcherAdvance = Boolean(launcherUpdate?.updateAvailable) && !launcherDismissed
   if (railBtn) {
     railBtn.disabled = updateChecking || updateInstalling || launcherInstalling
-    railBtn.classList.toggle('has-update', launcherAdvance || (Boolean(updateInfo?.updateAvailable) && (!ready || updateManual)))
+    railBtn.classList.toggle('has-update', launcherAdvance || (Boolean(updateInfo?.updateAvailable) && updateManual))
     if (updateInstalling || launcherInstalling) {
       railBtn.innerHTML = `<span class="dot live"></span><span class="rail-update-label">Installing…</span>`
     } else if (updateChecking) {
@@ -5072,7 +5146,7 @@ function drawUpdateUi(): void {
     } else if (launcherAdvance) {
       railBtn.innerHTML = `<span class="dot live"></span><span class="rail-update-label">Launcher v${esc(launcherUpdate!.latestVersion)}</span>`
       railBtn.title = `LarpCeption Launcher v${launcherUpdate!.latestVersion} is available (you have v${esc(version)}) — click to check, then install`
-    } else if (updateInfo?.updateAvailable && (!ready || updateManual)) {
+    } else if (updateInfo?.updateAvailable && updateManual) {
       railBtn.innerHTML = `<span class="dot live"></span><span class="rail-update-label">Install LarpCeption v${esc(updateInfo.latestVersion)}</span>`
       railBtn.title = t(
         'LarpCeption v{0} ({1}) is available — click to install',
@@ -5088,9 +5162,10 @@ function drawUpdateUi(): void {
   const banner = el('update-banner')
   if (!banner) return
   const showLauncher = launcherInstalling || (launcherAdvance && Boolean(launcherUpdate?.assetUrl))
+  // The guide on the Play page offers and follows the same install.
   const showGame =
-    updateInstalling ||
-    (Boolean(updateInfo?.updateAvailable) && !updateDismissed && (!ready || updateManual))
+    !(tab === 'Play' && guideActive()) &&
+    (updateInstalling || (Boolean(updateInfo?.updateAvailable) && !updateDismissed && (!ready || updateManual)))
   banner.hidden = !showLauncher && !showGame
   if (banner.hidden) return
 
@@ -5278,6 +5353,13 @@ async function installLauncherUpdate(): Promise<void> {
   }
 }
 
+/** A failed connection said plainly; any other error as it came. */
+function downloadError(error: unknown): unknown {
+  return /client error \(Connect\)|dns error|operation timed out|connection (?:closed|reset)/i.test(String(error))
+    ? t('The download server could not be reached. Check your Internet connection, then try again.')
+    : error
+}
+
 async function installUpdate(): Promise<void> {
   if (updateInstalling) return
   if (isBusyProcess()) {
@@ -5315,7 +5397,7 @@ async function installUpdate(): Promise<void> {
   } catch (error) {
     updateInstalling = false
     updateProgress = undefined
-    setNotice(error, true)
+    setNotice(downloadError(error), true)
     updateChrome()
   }
 }
@@ -5893,6 +5975,7 @@ function mountShell(): void {
               <header class="page-head">
                 <h1 class="page-title" id="topbar-title">Play</h1>
                 <p class="page-meta" id="topbar-meta"></p>
+                ${renderHeadArt()}
               </header>
               <div class="update-banner" id="update-banner" role="region" aria-label="LarpCeption install" hidden></div>
               <div class="notice" id="notice" role="status" hidden></div>
@@ -5911,7 +5994,7 @@ function mountShell(): void {
             <span class="live-chip-label" id="topbar-live-label"></span>
           </span>
         </button>
-        <button type="button" class="btn text" data-process="shaders" title="Translate and cache the game's shaders ahead of play">
+        <button type="button" class="btn text" data-process="shaders" title="After a driver or LarpCeption update: makes the game's shaders ahead, so the next start is short">
           ${icons.shaders}<span>Prepare Shaders</span>
         </button>
         <button type="button" class="btn primary btn-launch" id="topbar-launch" data-action="topbar-launch">
@@ -5990,11 +6073,13 @@ async function main(): Promise<void> {
     listen<RuntimeProgress>('runtime-progress', ({ payload }) => {
       runtimeProgress = payload
       updateTopbarLiveChip()
+      updateGuide()
       if (tab === 'Runtimes') drawRuntimeProgress()
     }),
     listen<UpdateProgress>('update-progress', ({ payload }) => {
       updateProgress = payload
       drawUpdateUi()
+      updateGuide()
     }),
     listen<UpdateProgress>('launcher-update-progress', ({ payload }) => {
       launcherProgress = payload
@@ -6020,6 +6105,11 @@ async function main(): Promise<void> {
     setNotice(boot.notice + '\n' + boot.configPath, true)
   }
 
+  try {
+    guideStarted = localStorage.getItem(GUIDE_KEY) === '1'
+  } catch {
+    // No storage: the guide shows while something is missing.
+  }
   void refreshReady()
   void refreshSettings()
   void refreshBindings()
@@ -6031,16 +6121,8 @@ async function main(): Promise<void> {
     void checkForUpdates(false)
   }, 1200)
 
-  // First start: open PC Setup once so new users see the recommended fixes.
-  let setupSeen = true
-  try {
-    setupSeen = localStorage.getItem('larpception.setupSeen') === '1'
-    localStorage.setItem('larpception.setupSeen', '1')
-  } catch {
-    // No storage: skip the first-run jump.
-  }
-  if (!setupSeen) selectTab('Setup')
-  else void refreshSetup()
+  // A new player starts on the Play page, where the guide leads to PC Setup.
+  void refreshSetup()
 
   void refreshEngineEnv()
   void refreshLastRun()

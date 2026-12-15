@@ -14,11 +14,16 @@ fork ajoute uniquement le lanceur, dans [`launcher/`](launcher/).
 
 ## Télécharger
 
-Le lanceur est un seul exécutable Windows x64 :
+Pour Windows x64 :
 
-- [**larp-launcher.exe**](https://github.com/kaazyxx/LarpCeption-Launcher/releases/latest/download/larp-launcher.exe)
+- [**LARPCEPTION-SETUP.exe**](https://github.com/kaazyxx/LarpCeption-Launcher/releases/latest/download/LARPCEPTION-SETUP.exe) :
+  l'installateur, avec les raccourcis et la désinstallation. Il ne demande pas
+  de droits administrateur, et la désinstallation garde toujours les sauvegardes.
+- [larp-launcher.exe](https://github.com/kaazyxx/LarpCeption-Launcher/releases/latest/download/larp-launcher.exe) :
+  le lanceur seul, sans installation. C'est aussi le fichier que la mise à jour
+  automatique télécharge.
 
-Il doit rester à côté de son dossier `shaders\`. LarpCeption lui-même est
+LarpCeption lui-même est
 téléchargé depuis les [releases de LarpCeption](https://github.com/codyrainy-bit/LarpCeption/releases),
 pas depuis ce fork.
 
@@ -65,6 +70,9 @@ cd src-tauri
 cargo build --release
 ```
 
+`npm run setup` (dans `launcher`) fait tout d'un coup et met
+`LARPCEPTION-SETUP.exe` et `larp-launcher.exe` dans `launcher\release`.
+
 L'exécutable est `launcher\src-tauri\target\release\larp-launcher.exe`. Il doit
 rester à côté du dossier `shaders\` (la liste des shaders attendus).
 
@@ -106,7 +114,7 @@ Ce qui a changé par rapport au lanceur de VODKA :
 - **les réglages** proposés sont ceux de LarpCeption
   (`crates/larp-game/src/settings.rs` du dépôt LarpCeption) et non ceux de VODKA ;
 - **les commandes** envoyées au jeu sont celles de LarpCeption
-  (`nv-profile --mb`, `translate --pipelines`, `run`) ;
+  (`nv-profile --mb`, `run`, et `LARP_PRELOAD=1` pour préparer les shaders) ;
 - **le profil NVIDIA** est lu dans la sortie de `nv-profile` et appliqué avec
   `--mb 2048` (LarpCeption ne renvoie pas de code d'erreur quand le profil
   manque) ;

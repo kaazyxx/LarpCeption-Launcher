@@ -1161,10 +1161,8 @@ export const fr: Record<string, string> = {
   'Frame generation (MFG Unlocker)': 'Génération d’images (MFG Unlocker)',
   'Key conflicts': 'Conflits de touches',
   'Streaming budget: {0} MB (yours).': 'Budget de streaming : {0} Mo (le tien).',
-  'Streaming budget: 5000 MB for this 12 GB card instead of the game’s 6236, so it no longer fills up.':
-    'Budget de streaming : 5000 Mo pour cette carte de 12 Go au lieu des 6236 du jeu, pour qu’elle ne sature plus.',
-  'Caps texture and geometry streaming memory requested by the title. Empty: the game\'s own, except 5000 MB for a 12 to 15 GB card on Series X, which the full pool fills. Series S never goes under 3977 MB (lower crashes the title).':
-    'Plafonne la mémoire de streaming des textures et de la géométrie. Vide : celle du jeu, sauf 5000 Mo pour une carte de 12 à 15 Go en Series X, que le pool complet remplit. La Series S ne descend jamais sous 3977 Mo (en dessous, le jeu plante).',
+  'Caps texture and geometry streaming memory requested by the title. Empty: the game\'s own. Series S never goes under 3977 MB (lower crashes the title).':
+    'Plafonne la mémoire de streaming des textures et de la géométrie. Vide : celle du jeu. La Series S ne descend jamais sous 3977 Mo (en dessous, le jeu plante).',
   'Graphics driver updated ({0} → {1}): the shaders prepared for the old driver no longer apply. Prepare them again before playing to avoid stutter.':
     'Pilote graphique mis à jour ({0} → {1}) : les shaders préparés pour l’ancien pilote ne servent plus. Prépare-les à nouveau avant de jouer pour éviter les saccades.',
   'Your last game ran at {0} fps before frame generation: too low, generated frames add lag without making it smooth. Aim for 40 or more.': 'Ta dernière partie tournait à {0} images/s avant la génération d’images : trop bas, les images générées ajoutent du retard sans rendre le jeu fluide. Vise 40 ou plus.',
@@ -1533,4 +1531,93 @@ export const fr: Record<string, string> = {
     'Installé ({0} fichiers) · Feeder {1} · ReShade {2} · RenoDX {3} · {4}',
   'DLSS 5 replaces the upscaler with the leaked neural build: ReShade, the DLSS5-Feeder add-on (LumeniteFX supplies its motion vectors), the RenoDX DLSS5 neural consumer and the NVIDIA DLSSNR runtime. The launcher installs it itself, straight into the game folder — ReShade becomes dxgi.dll, the effects go under reshade-shaders\\. In game, Home opens ReShade: the DLSS 5 Neural Rendering tab (F6 inside it) drives the neural pass. Needs an RTX card.':
     'DLSS 5 remplace l\'upscaler par la build neurale leakée : ReShade, l\'add-on DLSS5-Feeder (LumeniteFX lui fournit les vecteurs de mouvement), le consommateur neuronal RenoDX DLSS5 et le runtime DLSSNR de NVIDIA. Le lanceur l\'installe lui-même, directement dans le dossier du jeu — ReShade devient dxgi.dll, les effets vont sous reshade-shaders\\. En jeu, Home ouvre ReShade : l\'onglet DLSS 5 Neural Rendering (F6 dedans) pilote la passe neurale. Nécessite une carte RTX.',
+  // Shader preparation.
+  'All set. Your first start is long: the game prepares its shaders. Wait for the counter at the top of its window to fill up; the keys and the controller only answer after that.':
+    'Tout est prêt. Le premier lancement est long : le jeu prépare ses shaders. Attends que le compteur en haut de sa fenêtre soit rempli ; les touches et la manette ne répondent qu’après.',
+  'Opening the game to prepare its shaders. Leave its window open, it closes by itself.':
+    'Le jeu s’ouvre pour préparer ses shaders. Laisse sa fenêtre ouverte, elle se ferme toute seule.',
+  'Making {0} pipelines. The counter is at the top of the game window, which closes by itself.':
+    'Préparation de {0} pipelines. Le compteur est en haut de la fenêtre du jeu, qui se ferme toute seule.',
+  'Shaders ready: {0} pipelines checked, {1} of them new.':
+    'Shaders prêts : {0} pipelines vérifiés, dont {1} nouveaux.',
+  'Nothing to prepare yet: the first game does it. Click Play and wait for the counter at the top of the game window to fill up; the keys and the controller only answer after that.':
+    'Rien à préparer pour l’instant : la première partie s’en charge. Clique sur Jouer et attends que le compteur en haut de la fenêtre du jeu soit rempli ; les touches et la manette ne répondent qu’après.',
+  'This LarpCeption version cannot prepare the shaders ahead. Just click Play: the game prepares them itself when it starts.':
+    'Cette version de LarpCeption ne peut pas préparer les shaders à l’avance. Clique simplement sur Jouer : le jeu les prépare lui-même au démarrage.',
+  "After a driver or LarpCeption update: makes the game's shaders ahead, so the next start is short":
+    'Après une mise à jour du pilote ou de LarpCeption : prépare les shaders du jeu à l’avance, pour que le prochain démarrage soit court',
+  // First-run guide.
+  'Updating…': 'Installation…',
+  'The download server could not be reached. Check your Internet connection, then try again.':
+    'Impossible de joindre le serveur de téléchargement. Vérifie ta connexion Internet, puis réessaie.',
+  'Preparing…':
+    'Préparation…',
+  'Downloading official archive':
+    'Téléchargement des composants officiels',
+  'Verifying archive files':
+    'Vérification des fichiers',
+  'Installing verified files':
+    'Installation des fichiers vérifiés',
+  'Verifying SHA-256…':
+    'Vérification du fichier…',
+  'Downloading LarpCeption {0} ({1})…':
+    'Téléchargement de LarpCeption {0}…',
+  'Installing LarpCeption {0}…':
+    'Installation de LarpCeption {0}…',
+  'Set up':
+    'Installer',
+  'Getting started':
+    'Premiers pas',
+  'Back to the guide':
+    'Retour au guide',
+  'The folder of your copy of the game, the one with game_scarlett_master.exe in it.':
+    'Le dossier de ta copie du jeu, celui qui contient game_scarlett_master.exe.',
+  'Install LarpCeption':
+    'Installer LarpCeption',
+  'It runs the game on your PC. The launcher picks the right version for your processor.':
+    'C’est lui qui fait tourner le jeu sur ton PC. Le launcher choisit la bonne version pour ton processeur.',
+  'I already have it':
+    'Je l’ai déjà',
+  'Install the components':
+    'Installer les composants',
+  'DLSS, FSR, XeSS and Direct3D files are in place.':
+    'Les fichiers DLSS, FSR, XeSS et Direct3D sont en place.',
+  '{0} to download: DLSS, FSR, XeSS, Direct3D. Each file is verified.':
+    '{0} à télécharger : DLSS, FSR, XeSS, Direct3D. Chaque fichier est vérifié.',
+  'DLSS, FSR, XeSS and Direct3D: the files that give you more FPS.':
+    'DLSS, FSR, XeSS et Direct3D : les fichiers qui te donnent plus de FPS.',
+  'Details':
+    'Détails',
+  'Check your PC':
+    'Vérifier ton PC',
+  'Nothing to fix.':
+    'Rien à corriger.',
+  '{0} to look at to avoid crashes and low FPS. Recommended, not required.':
+    '{0} à regarder pour éviter les crashs et les FPS bas. Conseillé, pas obligatoire.',
+  'Finds the usual causes of crashes and low FPS, and fixes them in one click.':
+    'Trouve les causes habituelles de crashs et de FPS bas, et les corrige en un clic.',
+  'Check and fix':
+    'Vérifier et corriger',
+  'Finish':
+    'Terminer',
+  'Everything is installed. You can play.':
+    'Tout est installé. Tu peux jouer.',
+  'Everything is installed. Step 4 is optional.':
+    'Tout est installé. L’étape 4 est facultative.',
+  'Install everything for me':
+    'Tout installer pour moi',
+  'Start with step 1: choose your game folder.':
+    'Commence par l’étape 1 : choisis le dossier du jeu.',
+  'You can leave this window open, it continues by itself.':
+    'Laisse cette fenêtre ouverte, ça continue tout seul.',
+  'Does steps 2 and 3 by itself, from the official releases.':
+    'Fait les étapes 2 et 3 tout seul, depuis les versions officielles.',
+  'Skip':
+    'Passer',
+  'Finish setup':
+    'Terminer la configuration',
+  'Fix in Game & Paths':
+    'Corriger dans Jeu et chemins',
+  'Four steps and you can play. The launcher does most of them for you.':
+    'Quatre étapes et tu peux jouer. Le launcher en fait la plus grande partie pour toi.',
 }

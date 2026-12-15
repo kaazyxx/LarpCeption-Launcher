@@ -242,13 +242,6 @@ export interface PathCheckState {
   detail: string
 }
 
-export interface ShaderStats {
-  translated: number | null
-  total: number | null
-  cached: number | null
-  pipelines: number | null
-}
-
 export interface LiveTelemetry {
   startedAt: number | null
   fps: number | null
